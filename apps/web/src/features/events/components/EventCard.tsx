@@ -76,30 +76,6 @@ export function PlanBadge({ plan }: { plan: Event["plan"] }) {
   return null;
 }
 
-/**
- * Jerarquía visual de plan para gratis/dest, calcada de seSALE.html
- * (`.evi`/`.evi-dest`) — Destacado Plus (`.evi-plus`) ya no comparte este
- * criterio de fondo/borde: desde la Etapa "Diseño v3" es una card de imagen
- * completa con su propio armado, ver el branch `isPro` en `EventCard` más
- * abajo.
- * - gratis: SIN recuadro — `.evi` en la referencia no tiene fondo ni borde
- *   propios (es una fila plana dentro de la lista, solo separada por
- *   `border-bottom`). Se pisan el `border`/`bg-card` que trae `Card` por
- *   default (Etapa "Ajustes de diseño reportados" — antes gratis quedaba
- *   con el recuadro completo del componente base, distinto de la
- *   referencia).
- * - dest: fondo degradé sutil + borde completo 1.5px en rosa.
- * Ningún nivel lleva etiqueta de texto — la diferencia es 100% visual.
- */
-function planCardClasses(plan: Event["plan"]): string {
-  if (plan === "dest") {
-    // Fondo pasa de rosa a lime en seSALE_v2.html; el borde (#E91E8C77) no
-    // cambia (no está en el alcance de esta etapa).
-    return "border-[1.5px] border-[#E91E8C77] bg-[linear-gradient(135deg,#D4D94A26,#D4D94A0d)]";
-  }
-  return "border-transparent bg-transparent";
-}
-
 interface EventCardProps {
   event: Event;
 }
@@ -110,7 +86,11 @@ export function EventCard({ event }: EventCardProps) {
   const { categories } = useCategoryCatalog();
   const style = CATEGORY_STYLES[category] ?? DEFAULT_CATEGORY_STYLE;
   const categoryLabel = categories.find((c) => c.key === category)?.name ?? category;
-  const isPro = event.plan === "pro";
+  // Etapa "publicación libre": la card de imagen completa (antes exclusiva
+  // del plan Destacado Plus) ya no depende del plan — cualquier evento con
+  // flyer aprobado la usa (ver a_revisar.md). `event.flyer_url` nunca es un
+  // flyer sin aprobar (lo filtra el backend).
+  const hasFlyer = Boolean(event.flyer_url);
 
   // Etapa 10c: rango completo (fin en otro día que el inicio, ej. fiestas
   // 22:00→03:00) — formatEventDateRange ya devuelve el sufijo " +1" como
@@ -128,12 +108,11 @@ export function EventCard({ event }: EventCardProps) {
     </span>
   );
 
-  // Etapa "Diseño v3" — Destacado Plus (.evi-plus en seSALE_v3.html): card
-  // de imagen completa (el flyer de fondo, 4:5) con los datos del evento
-  // solapados en un panel translúcido abajo, en vez de la fila con
-  // miniatura 44×44 que tenía antes. Ya no comparte layout con
-  // gratis/dest — ver planCardClasses más arriba.
-  if (isPro) {
+  // Etapa "Diseño v3" (.evi-plus en seSALE_v3.html, antes exclusiva del
+  // plan Destacado Plus) — card de imagen completa (el flyer de fondo,
+  // 4:5) con los datos del evento solapados en un panel translúcido
+  // abajo, en vez de la fila plana que usan los eventos sin flyer.
+  if (hasFlyer) {
     const flyerUrl = resolveMediaUrl(event.flyer_url);
     return (
       <Link href={`/eventos/${event.id}`} data-testid="event-card-link">
@@ -217,32 +196,27 @@ export function EventCard({ event }: EventCardProps) {
     <Link
       href={`/eventos/${event.id}`}
       data-testid="event-card-link"
-      // Gratis: separador entre filas (.evi border-bottom / :last-child sin
-      // borde en seSALE.html). Va en el <Link> y no en la Card porque el
-      // Link es el hijo directo de la lista (así `last:` aplica) y la Card
-      // tiene rounded-xl (curvaría las puntas del borde). Dest/Plus no lo
-      // llevan: ya tienen su borde completo.
-      className={cn(event.plan === "gratis" && "block border-b border-eviSep last:border-b-0")}
+      // Fila plana con separador entre eventos (.evi border-bottom /
+      // :last-child sin borde en seSALE.html) — Etapa "publicación libre"
+      // la aplica a todos los eventos sin flyer, ya no solo a "gratis".
+      // Va en el <Link> y no en la Card porque el Link es el hijo directo
+      // de la lista (así `last:` aplica) y la Card tiene rounded-xl
+      // (curvaría las puntas del borde).
+      className="block border-b border-eviSep last:border-b-0"
     >
       <Card
         data-testid="event-card"
         className={cn(
-          "overflow-hidden transition-colors hover:border-primary/40",
-          planCardClasses(event.plan),
+          "overflow-hidden border-transparent bg-transparent transition-colors hover:border-primary/40",
           // Etapa 10b-2: eventos dados de baja por el organizador — solo
           // pueden llegar acá vía /mis-eventos (el listado público ya los
           // filtra), atenuados para que se note que no están visibles.
           !event.is_active && "opacity-50",
         )}
       >
-        <CardContent className={cn("flex items-start gap-3.5", event.plan === "dest" ? "p-3.5" : "p-3")}>
+        <CardContent className="flex items-start gap-3.5 p-3">
           <div className="flex min-w-[40px] flex-col items-center text-center">
-            <span
-              className={cn(
-                "font-extrabold leading-none tracking-tight text-primary",
-                event.plan === "dest" ? "text-[26px]" : "text-lg",
-              )}
-            >
+            <span className="text-lg font-extrabold leading-none tracking-tight text-primary">
               {format(eventDate, "d")}
             </span>
             <span className="mt-1 text-xs font-extrabold uppercase tracking-wider text-ink-3">
@@ -259,12 +233,7 @@ export function EventCard({ event }: EventCardProps) {
                 {categoryLabel}
               </p>
             )}
-            <p
-              className={cn(
-                "flex min-w-0 items-start gap-1.5 text-foreground",
-                event.plan === "dest" ? "text-[17px] font-extrabold" : "text-base font-bold",
-              )}
-            >
+            <p className="flex min-w-0 items-start gap-1.5 text-base font-bold text-foreground">
               <span className="min-w-0 flex-1 leading-snug">{event.title}</span>
               {inactiveBadge}
             </p>

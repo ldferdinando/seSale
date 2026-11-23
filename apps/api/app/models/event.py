@@ -20,6 +20,17 @@ class TicketType(str, Enum):
     anticipo = "anticipo"
 
 
+class FlyerStatus(str, Enum):
+    """Estado de moderación del flyer CANDIDATO (`Event.flyer_pending_url`),
+    no del flyer publicado (`Event.flyer_url`, siempre aprobado). `None` =
+    el evento nunca subió un flyer. Etapa "publicación libre + moderación
+    de flyers" — ver a_revisar.md."""
+
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+
+
 class Event(SQLModel, table=True):
     __tablename__ = "events"
     # Índices trigram de la búsqueda pública (migración 0032). Declarados acá
@@ -125,10 +136,26 @@ class Event(SQLModel, table=True):
     # desktop/mobile de la Etapa 12b. La migración que agrega esta columna
     # no copia ningún valor de los campos viejos (decisión de la usuaria:
     # todos los eventos existentes quedan con flyer_url=None, el organizador
-    # tiene que resubir). Exclusivo del plan Destacado Plus para el
-    # organizador; el admin puede subirlo sin importar el plan (ver
-    # _check_flyer_permission_and_plan en event_service.py).
+    # tiene que resubir).
+    #
+    # Etapa "publicación libre + moderación de flyers": ya no depende del
+    # plan — cualquier evento puede tener flyer, pero el que sube el
+    # organizador dueño queda pendiente de aprobación (el admin sigue
+    # pudiendo subir uno directo, sin pasar por moderación). `flyer_url`
+    # pasa a significar siempre "el flyer aprobado y público" — nunca se
+    # expone acá un flyer sin aprobar, ese vive en `flyer_pending_url`.
     flyer_url: str | None = Field(default=None)
+    # Flyer recién subido por el organizador, esperando revisión del admin.
+    # Mientras exista, el evento sigue mostrando `flyer_url` (el anterior,
+    # si tenía) — nunca se expone en una respuesta pública. `None` si no
+    # hay nada pendiente.
+    flyer_pending_url: str | None = Field(default=None)
+    # Estado del flyer candidato (`flyer_pending_url`) — ver FlyerStatus.
+    # `None` = el evento nunca subió un flyer.
+    flyer_status: FlyerStatus | None = Field(default=None)
+    # Motivo que escribe el admin al rechazar, visible para el organizador
+    # en "Mis eventos". Se limpia apenas sube un flyer nuevo.
+    flyer_rejection_reason: str | None = Field(default=None, max_length=500)
 
     # Vínculo liviano entre instancias duplicadas del mismo espectáculo/
     # festival (ej. distintas funciones de una obra, distintos días de un

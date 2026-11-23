@@ -65,41 +65,55 @@ def _make_event(
     return event
 
 
-def test_orders_pro_before_dest_before_gratis(session, city, organizer, location):
-    _make_event(session, city=city, organizer=organizer, location=location, title="gratis-1", plan=PlanType.gratis)
-    _make_event(session, city=city, organizer=organizer, location=location, title="pro-1", plan=PlanType.pro)
-    _make_event(session, city=city, organizer=organizer, location=location, title="dest-1", plan=PlanType.dest)
+def test_plan_no_longer_affects_order(session, city, organizer, location):
+    """Etapa "publicación libre" saca la jerarquía por plan que existía en
+    la Etapa 11c — el orden público es solo por fecha/hora. Un evento
+    gratis más temprano va antes que uno pro más tarde, aunque antes el
+    plan hubiera invertido ese orden."""
+    _make_event(
+        session, city=city, organizer=organizer, location=location, title="gratis-temprano",
+        plan=PlanType.gratis, event_time=time(18, 0),
+    )
+    _make_event(
+        session, city=city, organizer=organizer, location=location, title="pro-tarde",
+        plan=PlanType.pro, event_time=time(22, 0),
+    )
+    _make_event(
+        session, city=city, organizer=organizer, location=location, title="dest-media",
+        plan=PlanType.dest, event_time=time(20, 0),
+    )
 
     result = list_public_events(session, today=TODAY)
 
-    assert [e.title for e in result] == ["pro-1", "dest-1", "gratis-1"]
+    assert [e.title for e in result] == ["gratis-temprano", "dest-media", "pro-tarde"]
 
 
 def test_is_featured_does_not_affect_order(session, city, organizer, location):
-    """Etapa 11c: is_featured ya no afecta el orden del listado público — un
-    evento gratis con is_featured=True aparece después de todos los dest, no
-    antes (ni antes de otro gratis con fecha más próxima)."""
+    """Etapa 11c: is_featured ya no afecta el orden del listado público —
+    un evento con is_featured=True no salta al frente, sigue ordenado solo
+    por fecha/hora como cualquier otro."""
     _make_event(
-        session, city=city, organizer=organizer, location=location, title="dest-not-featured",
-        plan=PlanType.dest, is_featured=False, event_date=TODAY + timedelta(days=5),
+        session, city=city, organizer=organizer, location=location, title="temprano-no-featured",
+        is_featured=False, event_date=TODAY,
     )
     _make_event(
-        session, city=city, organizer=organizer, location=location, title="gratis-featured",
-        plan=PlanType.gratis, is_featured=True, event_date=TODAY,
+        session, city=city, organizer=organizer, location=location, title="medio-featured",
+        is_featured=True, event_date=TODAY + timedelta(days=1),
     )
     _make_event(
-        session, city=city, organizer=organizer, location=location, title="gratis-not-featured",
-        plan=PlanType.gratis, is_featured=False, event_date=TODAY + timedelta(days=1),
+        session, city=city, organizer=organizer, location=location, title="tarde-not-featured",
+        is_featured=False, event_date=TODAY + timedelta(days=5),
     )
 
     result = list_public_events(session, today=TODAY)
 
-    assert [e.title for e in result] == ["dest-not-featured", "gratis-featured", "gratis-not-featured"]
+    assert [e.title for e in result] == ["temprano-no-featured", "medio-featured", "tarde-not-featured"]
 
 
-def test_orders_by_date_asc_then_time_asc_within_same_plan(session, city, organizer, location):
-    """Etapa 11c: dentro del mismo plan, date ASC (más próximo primero) y,
-    a igual fecha, time ASC (más temprano primero)."""
+def test_orders_by_date_asc_then_time_asc(session, city, organizer, location):
+    """date ASC (más próximo primero) y, a igual fecha, time ASC (más
+    temprano primero) — único criterio de orden desde "publicación libre"
+    (antes "dentro del mismo plan", Etapa 11c)."""
     _make_event(
         session, city=city, organizer=organizer, location=location, title="mas-lejano",
         plan=PlanType.dest, event_date=TODAY + timedelta(days=10), event_time=time(20, 0),
@@ -118,15 +132,34 @@ def test_orders_by_date_asc_then_time_asc_within_same_plan(session, city, organi
     assert [e.title for e in result] == ["hoy-temprano", "hoy-tarde", "mas-lejano"]
 
 
+def test_orders_nocturnal_event_after_earlier_event_same_business_day(session, city, organizer, location):
+    """Un evento de las 22:00 ART (01:00 UTC) tiene que ordenarse DESPUÉS
+    de uno de las 20:00 ART (23:00 UTC) del mismo día de negocio — sin
+    `_LOCAL_TIME_RANK`, comparar `Event.time` (UTC) crudo pondría el de
+    22:00 primero (01:00 < 23:00). Ver event_service._LOCAL_TIME_RANK."""
+    _make_event(
+        session, city=city, organizer=organizer, location=location, title="22hs-art",
+        event_date=TODAY, event_time=time(1, 0),  # 22:00 ART == 01:00 UTC
+    )
+    _make_event(
+        session, city=city, organizer=organizer, location=location, title="20hs-art",
+        event_date=TODAY, event_time=time(23, 0),  # 20:00 ART == 23:00 UTC
+    )
+
+    result = list_public_events(session, today=TODAY)
+
+    assert [e.title for e in result] == ["20hs-art", "22hs-art"]
+
+
 def test_ordering_is_kept_when_filters_are_active(session, city, organizer, location):
-    _make_event(session, city=city, organizer=organizer, location=location, title="pro", plan=PlanType.pro, category="musica")
-    _make_event(session, city=city, organizer=organizer, location=location, title="dest", plan=PlanType.dest, category="musica")
-    _make_event(session, city=city, organizer=organizer, location=location, title="gratis", plan=PlanType.gratis, category="musica")
-    _make_event(session, city=city, organizer=organizer, location=location, title="other-category", plan=PlanType.pro, category="teatro")
+    _make_event(session, city=city, organizer=organizer, location=location, title="early", event_time=time(18, 0), category="musica")
+    _make_event(session, city=city, organizer=organizer, location=location, title="late", event_time=time(22, 0), category="musica")
+    _make_event(session, city=city, organizer=organizer, location=location, title="mid", event_time=time(20, 0), category="musica")
+    _make_event(session, city=city, organizer=organizer, location=location, title="other-category", category="teatro")
 
     result = list_public_events(session, today=TODAY, categories=["musica"])
 
-    assert [e.title for e in result] == ["pro", "dest", "gratis"]
+    assert [e.title for e in result] == ["early", "mid", "late"]
 
 
 def test_excludes_non_approved_events(session, city, organizer, location):
@@ -270,10 +303,12 @@ def _create_event_kwargs(*, city: City | None, **overrides) -> dict:
     return defaults
 
 
-def test_create_event_sets_status_pending_and_derives_city(session, city, organizer):
+def test_create_event_sets_status_approved_and_derives_city(session, city, organizer):
+    """Etapa "publicación libre": el evento se publica de inmediato, sin
+    pasar por pending (ver a_revisar.md)."""
     event = create_event(session, user_id=organizer.id, **_create_event_kwargs(city=city))
 
-    assert event.status == EventStatus.pending
+    assert event.status == EventStatus.approved
     assert event.organizer_id == organizer.id
     assert event.city_id == city.id
     assert event.location.name == "El Tinglado Bar"
@@ -472,13 +507,16 @@ def test_get_event_detail_raises_for_unknown_event(session):
         get_event_detail(session, uuid4(), None)
 
 
-def test_update_event_by_owner_sets_status_pending(session, city, organizer, location):
+def test_update_event_by_owner_keeps_status_approved(session, city, organizer, location):
+    """Etapa "publicación libre" (decisión 4, ver a_revisar.md): editar ya
+    no resetea el evento a pending — antes (Etapa 10b-2) sí lo hacía para
+    cualquier campo salvo un PUT que solo trajera is_active."""
     event = _make_event(session, city=city, organizer=organizer, location=location, title="p", status=EventStatus.approved)
 
     updated = update_event(session, event.id, organizer, EventUpdate(title="Nuevo título"))
 
     assert updated.title == "Nuevo título"
-    assert updated.status == EventStatus.pending
+    assert updated.status == EventStatus.approved
 
 
 def test_update_event_by_admin_keeps_status(session, city, organizer, location):

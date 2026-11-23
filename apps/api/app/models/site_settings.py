@@ -21,4 +21,10 @@ class SiteSettings(SQLModel, table=True):
     # Destacado/Destacado Plus — se muestra en /planes/transferencia. None =
     # todavía no cargado: el frontend muestra el fallback de WhatsApp.
 
+    # Última vez que se avisó al admin que hay flyers pendientes de
+    # revisión — el aviso va agrupado con un límite de frecuencia en vez
+    # de un mail por flyer (no hay cron: se calcula de forma lazy
+    # comparando contra este valor, ver event_service._maybe_notify_admin_pending_flyers).
+    last_flyer_admin_notification_at: datetime | None = Field(default=None)
+
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

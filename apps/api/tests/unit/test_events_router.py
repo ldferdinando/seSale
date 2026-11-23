@@ -113,16 +113,18 @@ async def test_get_events_excludes_past_and_non_approved(client: AsyncClient, se
     assert [e["title"] for e in body] == ["visible"]
 
 
-async def test_get_events_orders_by_plan_priority(client: AsyncClient, session: Session, city, organizer, location):
-    _make_event(session, city=city, organizer=organizer, location=location, title="gratis-1", plan=PlanType.gratis, date=date(2099, 1, 1))
-    _make_event(session, city=city, organizer=organizer, location=location, title="pro-1", plan=PlanType.pro, date=date(2099, 1, 1))
-    _make_event(session, city=city, organizer=organizer, location=location, title="dest-1", plan=PlanType.dest, date=date(2099, 1, 1))
+async def test_get_events_plan_does_not_affect_order(client: AsyncClient, session: Session, city, organizer, location):
+    """Etapa "publicación libre" saca la jerarquía por plan — el orden es
+    solo por fecha/hora, sin importar `plan` (dato histórico)."""
+    _make_event(session, city=city, organizer=organizer, location=location, title="gratis-temprano", plan=PlanType.gratis, date=date(2099, 1, 1), time=time(18, 0))
+    _make_event(session, city=city, organizer=organizer, location=location, title="pro-tarde", plan=PlanType.pro, date=date(2099, 1, 1), time=time(22, 0))
+    _make_event(session, city=city, organizer=organizer, location=location, title="dest-media", plan=PlanType.dest, date=date(2099, 1, 1), time=time(20, 0))
 
     response = await client.get("/api/events")
 
     assert response.status_code == 200
     body = response.json()
-    assert [e["title"] for e in body] == ["pro-1", "dest-1", "gratis-1"]
+    assert [e["title"] for e in body] == ["gratis-temprano", "dest-media", "pro-tarde"]
 
 
 async def test_get_events_invalid_date_returns_422(client: AsyncClient):

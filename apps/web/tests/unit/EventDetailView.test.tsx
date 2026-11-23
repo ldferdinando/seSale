@@ -411,15 +411,17 @@ describe("EventDetailView", () => {
     expect(container.querySelector(".leaflet-container")).toBeNull();
   });
 
-  describe("flyer (Etapa \"Diseño v3\" — flyer único 4:5, bloque de imagen/placeholder solo para Destacado Plus)", () => {
-    it("shows the placeholder when plan is pro and there is no flyer", () => {
-      const { container } = renderWithClient(makeEventDetail({ plan: "pro", flyer_url: null }));
+  describe("flyer (Etapa \"Diseño v3\" — flyer único 4:5; Etapa \"publicación libre\": ya no depende del plan)", () => {
+    it("renders no image and no placeholder when there is no flyer, regardless of plan", () => {
+      const event = makeEventDetail({ plan: "gratis", flyer_url: null });
+      const { container } = renderWithClient(event);
 
-      expect(container.querySelector('[data-testid="flyer-placeholder"]')).not.toBeNull();
+      expect(screen.queryByAltText(event.title)).not.toBeInTheDocument();
+      expect(container.querySelector('[data-testid="flyer-placeholder"]')).toBeNull();
     });
 
-    it("shows the flyer image as clickable when plan is pro, in a 4:5 box", () => {
-      const event = makeEventDetail({ plan: "pro", flyer_url: "https://example.com/flyer.jpg" });
+    it("shows the flyer image as clickable for a gratis-plan event, in a 4:5 box", () => {
+      const event = makeEventDetail({ plan: "gratis", flyer_url: "https://example.com/flyer.jpg" });
       const { container } = renderWithClient(event);
 
       const img = screen.getByAltText(event.title) as HTMLImageElement;
@@ -428,8 +430,15 @@ describe("EventDetailView", () => {
       expect(container.querySelector(".aspect-\\[4\\/5\\]")).not.toBeNull();
     });
 
-    it("opens the lightbox when clicking the flyer image on a pro plan event", async () => {
+    it("shows the flyer image for dest/pro plan events too", () => {
       const event = makeEventDetail({ plan: "pro", flyer_url: "https://example.com/flyer.jpg" });
+      renderWithClient(event);
+
+      expect(screen.getByAltText(event.title)).toBeInTheDocument();
+    });
+
+    it("opens the lightbox when clicking the flyer image", async () => {
+      const event = makeEventDetail({ plan: "gratis", flyer_url: "https://example.com/flyer.jpg" });
       renderWithClient(event);
 
       screen.getByAltText(event.title).click();
@@ -438,7 +447,7 @@ describe("EventDetailView", () => {
     });
 
     it("closes the lightbox with the close button", async () => {
-      const event = makeEventDetail({ plan: "pro", flyer_url: "https://example.com/flyer.jpg" });
+      const event = makeEventDetail({ plan: "gratis", flyer_url: "https://example.com/flyer.jpg" });
       renderWithClient(event);
 
       screen.getByAltText(event.title).click();
@@ -446,22 +455,6 @@ describe("EventDetailView", () => {
       screen.getByLabelText("Cerrar").click();
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    });
-
-    it("renders no image and no placeholder for plan dest, even with a flyer_url", () => {
-      const event = makeEventDetail({ plan: "dest", flyer_url: "https://example.com/flyer.jpg" });
-      const { container } = renderWithClient(event);
-
-      expect(screen.queryByAltText(event.title)).not.toBeInTheDocument();
-      expect(container.querySelector('[data-testid="flyer-placeholder"]')).toBeNull();
-    });
-
-    it("renders no image and no placeholder for plan gratis", () => {
-      const event = makeEventDetail({ plan: "gratis", flyer_url: null });
-      const { container } = renderWithClient(event);
-
-      expect(screen.queryByAltText(event.title)).not.toBeInTheDocument();
-      expect(container.querySelector('[data-testid="flyer-placeholder"]')).toBeNull();
     });
   });
 

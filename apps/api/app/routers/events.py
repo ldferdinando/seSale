@@ -141,6 +141,9 @@ def get_my_events(
             **EventRead.model_validate(event).model_dump(),
             instance_group_id=group_ids[event.id],
             created_at=event.created_at,
+            flyer_pending_url=event.flyer_pending_url,
+            flyer_status=event.flyer_status,
+            flyer_rejection_reason=event.flyer_rejection_reason,
         )
 
     return EventsByStatus(
@@ -196,6 +199,11 @@ def get_event(
             member_since=event.organizer.created_at.date(),
         ),
         organizer_subscription=organizer_subscription,
+        # Estado del flyer candidato — nunca en la vista pública, igual que
+        # organizer_subscription (ver is_owner_or_admin arriba).
+        flyer_pending_url=event.flyer_pending_url if is_owner_or_admin else None,
+        flyer_status=event.flyer_status if is_owner_or_admin else None,
+        flyer_rejection_reason=event.flyer_rejection_reason if is_owner_or_admin else None,
     )
 
 
@@ -268,8 +276,9 @@ def post_event_flyer(
     current_user: User = Depends(get_current_user),
 ) -> FlyerUploadResponse:
     """Flyer único del evento (proporción 4:5, 1080×1350, "como Instagram").
-    JPG, PNG o WEBP, máx. 5MB. Organizador dueño (plan `pro`) o admin
-    (cualquier plan)."""
+    JPG, PNG o WEBP, máx. 5MB. Organizador dueño o admin, sin importar el
+    plan del evento. El admin lo sube directo (aprobado); el organizador
+    dueño queda pendiente de revisión — ver `upload_event_flyer`."""
     content = file.file.read()
     try:
         event = upload_event_flyer(
@@ -289,7 +298,12 @@ def post_event_flyer(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    return FlyerUploadResponse(flyer_url=event.flyer_url)
+    return FlyerUploadResponse(
+        flyer_url=event.flyer_url,
+        flyer_pending_url=event.flyer_pending_url,
+        flyer_status=event.flyer_status,
+        flyer_rejection_reason=event.flyer_rejection_reason,
+    )
 
 
 @router.delete("/{event_id}/flyer", response_model=FlyerUploadResponse)
@@ -307,7 +321,12 @@ def delete_event_flyer_endpoint(
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
-    return FlyerUploadResponse(flyer_url=event.flyer_url)
+    return FlyerUploadResponse(
+        flyer_url=event.flyer_url,
+        flyer_pending_url=event.flyer_pending_url,
+        flyer_status=event.flyer_status,
+        flyer_rejection_reason=event.flyer_rejection_reason,
+    )
 
 
 @router.patch("/{event_id}/status", response_model=EventRead, dependencies=[Depends(require_admin)])

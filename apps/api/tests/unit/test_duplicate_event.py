@@ -61,7 +61,7 @@ async def test_duplicate_preserves_editable_ticket_fields(
     assert body["id"] != original["id"]
 
 
-async def test_duplicate_starts_in_pending_status(
+async def test_duplicate_starts_in_approved_status(
     client: AsyncClient,
     session: Session,
     organizer: User,
@@ -69,10 +69,13 @@ async def test_duplicate_starts_in_pending_status(
     user_token_headers: dict[str, str],
     admin_token_headers: dict[str, str],
 ):
+    """Etapa "publicación libre": la copia se publica de inmediato, igual
+    que cualquier alta nueva (reutiliza create_event entero, ver
+    duplicate_event)."""
     original = await _create_original_event(client, location, user_token_headers)
-    # Lo aprueba el admin — la copia no debería heredar ese status.
+    # Lo rechaza el admin — la copia no debería heredar ese status.
     await client.patch(
-        f"/api/events/{original['id']}/status", json={"status": "approved"}, headers=admin_token_headers
+        f"/api/events/{original['id']}/status", json={"status": "rejected"}, headers=admin_token_headers
     )
 
     response = await client.post(
@@ -82,7 +85,7 @@ async def test_duplicate_starts_in_pending_status(
     )
 
     assert response.status_code == 201
-    assert response.json()["status"] == "pending"
+    assert response.json()["status"] == "approved"
 
 
 async def test_duplicate_does_not_modify_original_fields(

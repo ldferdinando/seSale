@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.timezone import argentina_today, event_local_datetime
-from app.models.event import EventStatus, TicketType
+from app.models.event import EventStatus, FlyerStatus, TicketType
 from app.models.plan import PlanType
 from app.schemas.location import LocationCreate
 from app.schemas.subscription import OrganizerSubscriptionRead
@@ -201,6 +201,13 @@ class EventDetailRead(EventRead):
     # Solo el propio organizador o un admin lo ven (nunca en vista pública) —
     # el router lo completa condicionalmente. Etapa 6b-1.
     organizer_subscription: OrganizerSubscriptionRead | None = None
+    # Estado del flyer candidato — nunca en la vista pública (EventRead ya
+    # solo expone flyer_url, que es siempre el aprobado). El router los
+    # completa condicionalmente, solo para el dueño o un admin — Etapa
+    # "publicación libre".
+    flyer_pending_url: str | None = None
+    flyer_status: FlyerStatus | None = None
+    flyer_rejection_reason: str | None = None
 
 
 class EventListParams(BaseModel):
@@ -243,6 +250,11 @@ class AdminEventRead(EventRead):
     # referencia — ver resolve_presentation_group_ids/duplicate_event.
     instance_group_id: UUID | None = None
     created_at: datetime
+    # Ver el comentario en EventDetailRead — mismo motivo, nunca en la
+    # vista pública.
+    flyer_pending_url: str | None = None
+    flyer_status: FlyerStatus | None = None
+    flyer_rejection_reason: str | None = None
 
 
 class OrganizerEventRead(EventRead):
@@ -255,6 +267,10 @@ class OrganizerEventRead(EventRead):
 
     instance_group_id: UUID | None = None
     created_at: datetime
+    # Ver el comentario en EventDetailRead — nunca en la vista pública.
+    flyer_pending_url: str | None = None
+    flyer_status: FlyerStatus | None = None
+    flyer_rejection_reason: str | None = None
 
 
 class EventCreate(BaseModel):
@@ -504,6 +520,15 @@ class FlyerUploadResponse(BaseModel):
     """Respuesta de POST/DELETE /api/events/{id}/flyer.
 
     Etapa 8b (flyer único) → Etapa 12b (flyer dual) → Etapa "Diseño v3"
-    (vuelta a flyer único, 4:5)."""
+    (vuelta a flyer único, 4:5) → Etapa "publicación libre" (moderación de
+    flyer): el organizador dueño ya no sube directo a `flyer_url`, así que
+    la respuesta también devuelve el estado del candidato."""
 
     flyer_url: str | None
+    flyer_pending_url: str | None = None
+    flyer_status: FlyerStatus | None = None
+    flyer_rejection_reason: str | None = None
+
+
+class FlyerRejectRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)

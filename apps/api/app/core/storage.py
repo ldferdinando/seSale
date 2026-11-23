@@ -162,11 +162,13 @@ def _upload_to_supabase(file_content: bytes, object_name: str, content_type: str
 
 
 def _upload_to_local_disk(file_content: bytes, object_name: str, event_id: UUID) -> str:
+    # No wipea el directorio: desde la Etapa "publicación libre" un evento
+    # puede tener a la vez un flyer aprobado (flyer_url) y uno candidato
+    # (flyer_pending_url) — cada archivo se borra explícitamente por su
+    # propio nombre (ver delete_flyer/_delete_from_local_disk), nunca por
+    # "todo lo que haya en la carpeta".
     event_dir = _UPLOADS_DIR / str(event_id)
     event_dir.mkdir(parents=True, exist_ok=True)
-    for old_file in event_dir.iterdir():
-        if old_file.is_file():
-            old_file.unlink()
     (event_dir / object_name).write_bytes(file_content)
     # Ruta relativa a propósito (no absoluta con API_URL): el backend no
     # puede saber de forma confiable en qué origen es "públicamente"
@@ -450,11 +452,13 @@ def _delete_featured_banner_from_local_disk(location_id: UUID) -> None:
 
 def delete_flyer(flyer_url: str, event_id: UUID) -> None:
     """Elimina el flyer existente del storage correspondiente (Supabase o
-    disco local)."""
+    disco local) — solo el archivo de `flyer_url`, nunca el resto de la
+    carpeta del evento (que puede tener a la vez un aprobado y un
+    candidato pendiente, ver _upload_to_local_disk)."""
     if _supabase_configured():
         _delete_from_supabase(flyer_url, event_id)
     else:
-        _delete_from_local_disk(event_id)
+        _delete_from_local_disk(flyer_url, event_id)
 
 
 def _delete_from_supabase(flyer_url: str, event_id: UUID) -> None:
@@ -466,14 +470,13 @@ def _delete_from_supabase(flyer_url: str, event_id: UUID) -> None:
     bucket.remove([f"{event_id}/{filename}"])
 
 
-def _delete_from_local_disk(event_id: UUID) -> None:
+def _delete_from_local_disk(flyer_url: str, event_id: UUID) -> None:
     event_dir = _UPLOADS_DIR / str(event_id)
-    if not event_dir.exists():
-        return
-    for f in event_dir.iterdir():
-        if f.is_file():
-            f.unlink()
+    filename = flyer_url.rstrip("/").split("/")[-1]
+    target = event_dir / filename
+    if target.is_file():
+        target.unlink()
     try:
         event_dir.rmdir()
     except OSError:
-        pass  # no vacío por alguna razón — no bloquea el delete del flyer_url en DB
+        pass  # no vacío (puede tener otro flyer del mismo evento) — no bloquea el delete del flyer_url en DB

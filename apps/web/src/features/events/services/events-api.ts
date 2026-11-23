@@ -12,6 +12,7 @@ import type {
   EventStatus,
   EventsByStatus,
   EventUpdateInput,
+  FlyerStatus,
 } from "@/features/events/types";
 import { localTimeToUtc } from "@/lib/date-helpers";
 
@@ -106,12 +107,16 @@ export async function deleteEvent(eventId: string): Promise<void> {
 
 export interface FlyerUploadResponse {
   flyer_url: string | null;
+  flyer_pending_url: string | null;
+  flyer_status: FlyerStatus;
+  flyer_rejection_reason: string | null;
 }
 
-/** Etapa "Diseño v3" — flyer único (4:5), reemplaza al flyer dual de la
- * Etapa 12b. Para el organizador dueño sigue siendo exclusivo del plan
- * Destacado Plus; el admin puede subir con cualquier plan (lo valida el
- * backend). */
+/** Etapa "publicación libre + moderación de flyers" (ver a_revisar.md):
+ * cualquier evento puede subir un flyer, sin importar el plan. El admin lo
+ * sube directo (aprobado); el organizador dueño queda pendiente de
+ * revisión — `flyer_url` sigue mostrando el anterior (si tenía) hasta que
+ * se resuelva. */
 export async function uploadEventFlyer(eventId: string, file: File): Promise<FlyerUploadResponse> {
   return apiPostFile<FlyerUploadResponse>(`/api/events/${eventId}/flyer`, file);
 }
@@ -133,4 +138,16 @@ export async function fetchAdminEvents(filters: AdminEventFilters): Promise<Admi
     instance_group_id: filters.instance_group_id,
     include_deleted: filters.include_deleted ? "true" : undefined,
   });
+}
+
+export async function fetchAdminPendingFlyers(): Promise<AdminEvent[]> {
+  return apiGet<AdminEvent[]>("/api/admin/events/flyers/pending");
+}
+
+export async function approveEventFlyer(eventId: string): Promise<AdminEvent> {
+  return apiPost<AdminEvent>(`/api/admin/events/${eventId}/flyer/approve`, {});
+}
+
+export async function rejectEventFlyer(eventId: string, reason: string | null): Promise<AdminEvent> {
+  return apiPost<AdminEvent>(`/api/admin/events/${eventId}/flyer/reject`, { reason });
 }

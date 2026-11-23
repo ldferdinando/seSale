@@ -220,8 +220,11 @@ def test_upload_to_supabase_sends_optimized_webp():
 
 
 async def test_post_flyer_corrupt_image_returns_422_and_keeps_existing_flyer(
-    client: AsyncClient, session: Session, city: City, organizer: User, location: Location, user_token_headers, tmp_path
+    client: AsyncClient, session: Session, city: City, organizer: User, location: Location, admin_token_headers, tmp_path
 ):
+    """Admin (sube directo a flyer_url, aprobado) — un reemplazo corrupto no
+    debe tocar el flyer existente. El mismo escenario para el organizador
+    dueño (sube a flyer_pending_url) está cubierto en test_event_flyer.py."""
     event = Event(
         city_id=city.id,
         organizer_id=organizer.id,
@@ -241,7 +244,7 @@ async def test_post_flyer_corrupt_image_returns_422_and_keeps_existing_flyer(
         ok = await client.post(
             f"/api/events/{event.id}/flyer",
             files={"file": ("f.png", _image_bytes((40, 50), "PNG"), "image/png")},
-            headers=user_token_headers,
+            headers=admin_token_headers,
         )
         assert ok.status_code == 200
         previous_url = ok.json()["flyer_url"]
@@ -249,7 +252,7 @@ async def test_post_flyer_corrupt_image_returns_422_and_keeps_existing_flyer(
         bad = await client.post(
             f"/api/events/{event.id}/flyer",
             files={"file": ("f.jpg", b"\xff\xd8\xff" + b"0" * 100, "image/jpeg")},
-            headers=user_token_headers,
+            headers=admin_token_headers,
         )
 
     assert bad.status_code == 422

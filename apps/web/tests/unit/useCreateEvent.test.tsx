@@ -10,9 +10,9 @@ import { server } from "./mocks/server";
 const API_URL = "http://localhost:8000";
 
 describe("useCreateEvent", () => {
-  it("invalidates my-events, events and admin-events so newly created pending events show up right away", async () => {
+  it("invalidates my-events, events and admin-events so newly created (approved) events show up right away", async () => {
     server.use(
-      http.post(`${API_URL}/api/events`, () => HttpResponse.json(makeEvent({ status: "pending" }), { status: 201 })),
+      http.post(`${API_URL}/api/events`, () => HttpResponse.json(makeEvent({ status: "approved" }), { status: 201 })),
     );
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

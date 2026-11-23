@@ -45,7 +45,9 @@ describe("AdminFeaturedPanel", () => {
     expect(await screen.findByText(/No tenés permiso para ver esta sección/i)).toBeInTheDocument();
   });
 
-  it("lists events in the order returned by the API, with featured toggle and plan select", async () => {
+  it("lists events in the order returned by the API, with a featured toggle and no plan editor", async () => {
+    // Etapa "publicación libre": el plan ya no se puede editar a mano (ver
+    // a_revisar.md) — este panel solo deja prender/apagar "Destacado".
     mockLoggedInAdmin();
     server.use(
       http.get(`${API_URL}/api/events`, () =>
@@ -62,6 +64,7 @@ describe("AdminFeaturedPanel", () => {
     expect(within(rows[0]).getByText("Evento Pro")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Evento Gratis")).toBeInTheDocument();
     expect(within(rows[0]).getByRole("switch")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   it("toggling is_featured invalidates the cache and updates the UI without a reload", async () => {

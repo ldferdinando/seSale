@@ -28,7 +28,7 @@ def _make_event(session: Session, *, city: City, organizer: User, location: Loca
     return event
 
 
-async def test_update_event_by_organizer_returns_200_and_resets_to_pending(
+async def test_update_event_by_organizer_returns_200_and_keeps_status_approved(
     client: AsyncClient,
     session: Session,
     city: City,
@@ -36,6 +36,8 @@ async def test_update_event_by_organizer_returns_200_and_resets_to_pending(
     location: Location,
     user_token_headers: dict[str, str],
 ):
+    """Etapa "publicación libre" (decisión 4, ver a_revisar.md): editar ya
+    no resetea a pending — antes (Etapa 10b-2) sí lo hacía."""
     event = _make_event(session, city=city, organizer=organizer, location=location, status=EventStatus.approved)
 
     response = await client.put(
@@ -45,7 +47,7 @@ async def test_update_event_by_organizer_returns_200_and_resets_to_pending(
     assert response.status_code == 200
     body = response.json()
     assert body["title"] == "Título editado"
-    assert body["status"] == "pending"
+    assert body["status"] == "approved"
 
 
 async def test_update_event_with_valid_info_url_success(
@@ -493,9 +495,10 @@ async def test_update_event_owner_only_is_active_does_not_reset_to_pending(
     location: Location,
     user_token_headers: dict[str, str],
 ):
-    """La excepción puntual acordada: un PUT del dueño que trae ÚNICAMENTE
-    is_active no dispara el reset a pending que sí ocurre con cualquier otro
-    campo (ver test_update_event_by_organizer_returns_200_and_resets_to_pending)."""
+    """Un PUT del dueño que trae ÚNICAMENTE is_active (dar de baja/volver a
+    publicar) nunca tocó status — y desde "publicación libre" tampoco lo
+    hace ningún otro campo (ver
+    test_update_event_by_organizer_returns_200_and_keeps_status_approved)."""
     event = _make_event(session, city=city, organizer=organizer, location=location, status=EventStatus.approved)
 
     response = await client.put(
@@ -508,7 +511,7 @@ async def test_update_event_owner_only_is_active_does_not_reset_to_pending(
     assert body["is_active"] is False
 
 
-async def test_update_event_owner_is_active_with_other_field_still_resets_to_pending(
+async def test_update_event_owner_is_active_with_other_field_keeps_status_approved(
     client: AsyncClient,
     session: Session,
     city: City,
@@ -516,8 +519,8 @@ async def test_update_event_owner_is_active_with_other_field_still_resets_to_pen
     location: Location,
     user_token_headers: dict[str, str],
 ):
-    """Si el payload trae is_active junto con cualquier otro campo, se
-    mantiene el comportamiento existente: vuelve a pending."""
+    """Etapa "publicación libre": is_active junto con cualquier otro campo
+    tampoco resetea a pending — antes (Etapa 10b-2) sí lo hacía."""
     event = _make_event(session, city=city, organizer=organizer, location=location, status=EventStatus.approved)
 
     response = await client.put(
@@ -528,7 +531,7 @@ async def test_update_event_owner_is_active_with_other_field_still_resets_to_pen
 
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "pending"
+    assert body["status"] == "approved"
     assert body["is_active"] is False
 
 

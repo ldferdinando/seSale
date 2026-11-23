@@ -46,6 +46,28 @@ async def test_get_my_events_groups_by_status(
     assert [e["title"] for e in body["rejected"]] == ["r"]
 
 
+async def test_get_my_events_includes_flyer_moderation_fields(
+    client: AsyncClient,
+    session: Session,
+    city,
+    organizer,
+    location,
+    user_token_headers: dict[str, str],
+):
+    event = _make_event(session, city=city, organizer=organizer, location=location, title="a", status=EventStatus.approved)
+    event.flyer_pending_url = "https://cdn.example/pending.jpg"
+    event.flyer_status = "pending"
+    session.add(event)
+    session.commit()
+
+    response = await client.get("/api/events/mine", headers=user_token_headers)
+
+    assert response.status_code == 200
+    body = response.json()["approved"][0]
+    assert body["flyer_pending_url"] == "https://cdn.example/pending.jpg"
+    assert body["flyer_status"] == "pending"
+
+
 async def test_get_my_events_returns_empty_groups_for_organizer_without_events(
     client: AsyncClient, organizer: User, user_token_headers: dict[str, str]
 ):

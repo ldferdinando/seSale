@@ -186,26 +186,19 @@ describe("AdminEventsPanel", () => {
     expect(screen.queryByText(/pendiente de revisión/)).not.toBeInTheDocument();
   });
 
-  it("changing the plan selector saves it immediately (Etapa 11a — BUG 3)", async () => {
-    let plan: "gratis" | "dest" | "pro" = "gratis";
+  // Etapa "publicación libre": la columna Plan deja de ser editable — ya
+  // no hay eventos nuevos con plan pago, queda como dato histórico.
+  it("shows the plan as a read-only label, not an editable selector", async () => {
     server.use(
       http.get(`${API_URL}/api/admin/events`, () =>
-        HttpResponse.json([makeAdminEvent({ id: "a", title: "Evento", status: "pending", plan })]),
+        HttpResponse.json([makeAdminEvent({ id: "a", title: "Evento", status: "pending", plan: "pro" })]),
       ),
-      http.patch(`${API_URL}/api/events/:id/plan`, async ({ request }) => {
-        const body = (await request.json()) as { plan: "gratis" | "dest" | "pro" };
-        plan = body.plan;
-        return HttpResponse.json(makeAdminEvent({ id: "a", title: "Evento", status: "pending", plan }));
-      }),
     );
-    const user = userEvent.setup();
     renderWithClient();
 
-    const select = await screen.findByRole("combobox", { name: /Plan — Evento/ });
-    await user.click(select);
-    await user.click(await screen.findByText("Destacado Plus"));
-
-    await waitFor(() => expect(plan).toBe("pro"));
+    await screen.findByTestId("admin-event-row");
+    expect(screen.queryByRole("combobox", { name: /Plan — Evento/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Destacado Plus")).toBeInTheDocument();
   });
 
   it("deleting an event requires a confirmation click", async () => {

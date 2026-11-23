@@ -1,6 +1,10 @@
 export type EventStatus = "pending" | "approved" | "rejected";
 export type EventPlan = "gratis" | "dest" | "pro";
 export type TicketType = "gratis" | "pago" | "anticipo";
+// Estado del flyer CANDIDATO (flyer_pending_url), no del flyer publicado
+// (flyer_url, siempre aprobado) — Etapa "publicación libre + moderación
+// de flyers". `null` = el evento nunca subió un flyer.
+export type FlyerStatus = "pending" | "approved" | "rejected" | null;
 
 /** Cómo se muestra el precio de un evento pago ("pago", no "anticipo", que
  * siempre usa price_at_door/price_advance numéricos). "fixed" = monto
@@ -120,6 +124,11 @@ export interface EventDetail extends Event {
   city_name: string;
   organizer: EventOrganizerPublic;
   organizer_subscription: OrganizerSubscriptionStatus | null;
+  // Solo vienen completos para el dueño o un admin (nunca en la vista
+  // pública) — Etapa "publicación libre + moderación de flyers".
+  flyer_pending_url: string | null;
+  flyer_status: FlyerStatus;
+  flyer_rejection_reason: string | null;
 }
 
 /** "diurno" 07:00–19:59 hs · "nocturno" 20:00–06:59 hs — filtro resuelto en el backend. */
@@ -199,6 +208,9 @@ export interface EventFeaturedUpdateInput {
 export interface OrganizerEvent extends Event {
   instance_group_id: string | null;
   created_at: string;
+  flyer_pending_url: string | null;
+  flyer_status: FlyerStatus;
+  flyer_rejection_reason: string | null;
 }
 
 export interface EventsByStatus {
@@ -216,6 +228,9 @@ export interface AdminEvent extends Event {
   /** Feature "Duplicar evento" — nunca en `Event` (vista pública). */
   instance_group_id: string | null;
   created_at: string;
+  flyer_pending_url: string | null;
+  flyer_status: FlyerStatus;
+  flyer_rejection_reason: string | null;
 }
 
 export interface AdminEventFilters {

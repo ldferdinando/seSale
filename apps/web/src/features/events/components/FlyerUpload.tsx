@@ -9,10 +9,15 @@ import { isOptimizableMediaUrl, resolveMediaUrl } from "@/lib/media";
 interface FlyerUploadProps {
   eventId: string;
   flyerUrl: string | null;
-  /** Quién puede subir/cambiar/eliminar: el organizador dueño con plan
-   * Destacado Plus, o un admin (cualquier plan). Si es `false`, solo se
-   * muestra el preview de lo que ya haya cargado, sin acciones. */
+  /** Quién puede subir/cambiar/eliminar: el organizador dueño o un admin —
+   * Etapa "publicación libre" sacó el requisito de plan (ver
+   * a_revisar.md). Si es `false`, solo se muestra el preview de lo que ya
+   * haya cargado, sin acciones. */
   canUpload: boolean;
+  /** Estado de moderación a mostrarle al organizador (pendiente de
+   * aprobación / rechazado, con motivo) — `null`/`undefined` si no hay
+   * nada que avisar. `flyerUrl` sigue siendo siempre el aprobado. */
+  statusNote?: string | null;
   onChange: () => void;
 }
 
@@ -23,7 +28,13 @@ const FLYER_NOTE = "1080×1350px (proporción 4:5, como una publicación de Inst
  * dos, desktop/mobile, Etapa 12b): reusa `MediaUpload` (estados vacío /
  * preview / cargando / con imagen).
  */
-export function FlyerUpload({ eventId, flyerUrl, canUpload, onChange }: FlyerUploadProps) {
+export function FlyerUpload({ eventId, flyerUrl, canUpload, statusNote, onChange }: FlyerUploadProps) {
+  const note = statusNote && (
+    <p data-testid="flyer-status-note" className="text-xs font-semibold text-ink-3">
+      {statusNote}
+    </p>
+  );
+
   if (!canUpload) {
     const resolvedFlyerUrl = resolveMediaUrl(flyerUrl);
     return (
@@ -46,6 +57,7 @@ export function FlyerUpload({ eventId, flyerUrl, canUpload, onChange }: FlyerUpl
         ) : (
           <p className="text-xs text-ink-5">Sin imagen cargada.</p>
         )}
+        {note}
       </div>
     );
   }
@@ -60,6 +72,7 @@ export function FlyerUpload({ eventId, flyerUrl, canUpload, onChange }: FlyerUpl
         onDeleteSuccess={onChange}
       />
       <p className="text-xs text-ink-5">{FLYER_NOTE}</p>
+      {note}
     </div>
   );
 }

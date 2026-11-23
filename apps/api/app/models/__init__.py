@@ -2,7 +2,7 @@ from app.models.ad_item import AdItem
 from app.models.ad_slot import AdSlot
 from app.models.category import EventCategory
 from app.models.city import City
-from app.models.event import Event, EventStatus, TicketType
+from app.models.event import Event, EventStatus, FlyerStatus, TicketType
 from app.models.event_category_catalog import EventCategoryCatalog
 from app.models.gastro_type_catalog import GastroTypeCatalog
 from app.models.location import Location
@@ -24,6 +24,7 @@ __all__ = [
     "EventCategoryCatalog",
     "EventMoment",
     "EventStatus",
+    "FlyerStatus",
     "TicketType",
     "GastroTypeCatalog",
     "Location",

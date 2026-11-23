@@ -11,7 +11,7 @@ from app.core.email import send_subscription_approved_email, send_subscription_r
 from app.core.expiry import expire_overdue_subscriptions
 from app.core.limiter import limiter
 from app.core.storage import InvalidFlyerFileError
-from app.models.event import EventStatus
+from app.models.event import Event, EventStatus
 from app.models.plan import PlanType
 from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.user import User
@@ -27,7 +27,7 @@ from app.schemas.ad_slot import (
 )
 from app.schemas.category_catalog import CategoryAdminRead, CategoryCreate, CategoryUpdate
 from app.schemas.city import CityAdminRead, CityCreate, CitySortOrderUpdate
-from app.schemas.event import AdminEventRead, EventRead
+from app.schemas.event import AdminEventRead, EventRead, FlyerRejectRequest
 from app.schemas.gastro_type_catalog import GastroTypeAdminRead, GastroTypeCreate, GastroTypeUpdate
 from app.schemas.location import (
     LocationAdminCreate,
@@ -70,7 +70,13 @@ from app.services.city_service import (
     list_all_cities_with_active_event_counts,
     update_city_sort_order,
 )
-from app.services.event_service import list_admin_events, resolve_presentation_group_ids
+from app.services.event_service import (
+    approve_event_flyer,
+    list_admin_events,
+    list_pending_flyers,
+    reject_event_flyer,
+    resolve_presentation_group_ids,
+)
 from app.services.gastro_type_catalog_service import (
     create_gastro_type,
     list_admin_gastro_types,
@@ -193,9 +199,80 @@ def get_admin_events(
             organizer_subscription=_to_organizer_subscription_read(latest_subscriptions.get(event.id)),
             instance_group_id=group_ids[event.id],
             created_at=event.created_at,
+            flyer_pending_url=event.flyer_pending_url,
+            flyer_status=event.flyer_status,
+            flyer_rejection_reason=event.flyer_rejection_reason,
         )
         for event in events
     ]
+
+
+def _to_admin_event_read(session: Session, event: Event) -> AdminEventRead:
+    latest_subscriptions = get_latest_subscriptions_by_event(session, [event.id])
+    group_ids = resolve_presentation_group_ids(session, [event])
+    return AdminEventRead(
+        **EventRead.model_validate(event).model_dump(),
+        organizer_public_name=event.organizer.public_name,
+        deleted_at=event.deleted_at,
+        organizer_subscription=_to_organizer_subscription_read(latest_subscriptions.get(event.id)),
+        instance_group_id=group_ids[event.id],
+        created_at=event.created_at,
+        flyer_pending_url=event.flyer_pending_url,
+        flyer_status=event.flyer_status,
+        flyer_rejection_reason=event.flyer_rejection_reason,
+    )
+
+
+@router.get("/events/flyers/pending", response_model=list[AdminEventRead])
+def get_admin_pending_flyers(session: Session = Depends(get_session)) -> list[AdminEventRead]:
+    """Eventos con un flyer candidato esperando revisión — Etapa
+    "publicación libre + moderación de flyers" (ver a_revisar.md)."""
+    events = list_pending_flyers(session)
+    latest_subscriptions = get_latest_subscriptions_by_event(session, [event.id for event in events])
+    group_ids = resolve_presentation_group_ids(session, events)
+    return [
+        AdminEventRead(
+            **EventRead.model_validate(event).model_dump(),
+            organizer_public_name=event.organizer.public_name,
+            deleted_at=event.deleted_at,
+            organizer_subscription=_to_organizer_subscription_read(latest_subscriptions.get(event.id)),
+            instance_group_id=group_ids[event.id],
+            created_at=event.created_at,
+            flyer_pending_url=event.flyer_pending_url,
+            flyer_status=event.flyer_status,
+            flyer_rejection_reason=event.flyer_rejection_reason,
+        )
+        for event in events
+    ]
+
+
+@router.post("/events/{event_id}/flyer/approve", response_model=AdminEventRead)
+def post_admin_event_flyer_approve(
+    event_id: UUID,
+    session: Session = Depends(get_session),
+) -> AdminEventRead:
+    try:
+        event = approve_event_flyer(session, event_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return _to_admin_event_read(session, event)
+
+
+@router.post("/events/{event_id}/flyer/reject", response_model=AdminEventRead)
+def post_admin_event_flyer_reject(
+    event_id: UUID,
+    payload: FlyerRejectRequest,
+    session: Session = Depends(get_session),
+) -> AdminEventRead:
+    try:
+        event = reject_event_flyer(session, event_id, payload.reason)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return _to_admin_event_read(session, event)
 
 
 @router.get("/users", response_model=list[UserAdminRead])

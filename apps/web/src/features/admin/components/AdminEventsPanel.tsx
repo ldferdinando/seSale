@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPendingFlyersSection } from "@/features/admin/components/AdminPendingFlyersSection";
 import { type AdminTableColumn, ResponsiveAdminTable } from "@/features/admin/components/ResponsiveAdminTable";
 import { useCities } from "@/features/auth/hooks/useCities";
 import { InstanceBadge } from "@/features/events/components/InstanceBadge";
@@ -20,7 +21,6 @@ import {
 } from "@/features/events/components/OrganizerSubscriptionBadge";
 import { useAdminEvents, useEventInstanceSiblings } from "@/features/events/hooks/useAdminEvents";
 import { useDeleteEvent } from "@/features/events/hooks/useDeleteEvent";
-import { useUpdateEventPlan } from "@/features/events/hooks/useUpdateEventPlan";
 import { useUpdateEventStatus } from "@/features/events/hooks/useUpdateEventStatus";
 import {
   EVENT_CATEGORIES,
@@ -28,7 +28,6 @@ import {
   STATUS_OPTIONS,
   type AdminEvent,
   type AdminEventFilters,
-  type EventPlan,
   type EventStatus,
 } from "@/features/events/types";
 import { eventPlaceLabel } from "@/features/events/lib/eventLocation";
@@ -87,32 +86,13 @@ function EventTitleCell({ event }: { event: AdminEvent }) {
 }
 
 /**
- * Columna "Plan" — Select editable (Etapa 11a — BUG 3: guarda apenas se
- * elige una opción, sin botón "Guardar" separado, igual que
- * AdminFeaturedPanel). Es otra excepción con renderer propio: una columna
- * de texto plano no permitiría editar el plan desde la tarjeta mobile.
+ * Columna "Plan" — Etapa "publicación libre": deja de ser editable (ya no
+ * hay eventos nuevos con plan pago, ver a_revisar.md) y pasa a un badge de
+ * solo lectura, dato histórico.
  */
 function EventPlanCell({ event }: { event: AdminEvent }) {
-  const updatePlan = useUpdateEventPlan();
-
-  return (
-    <Select
-      value={event.plan}
-      onValueChange={(value) => updatePlan.mutate({ eventId: event.id, plan: value as EventPlan })}
-      disabled={updatePlan.isPending}
-    >
-      <SelectTrigger aria-label={`Plan — ${event.title}`} className="h-8 w-[150px] text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {PLAN_OPTIONS.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
+  const label = PLAN_OPTIONS.find((option) => option.value === event.plan)?.label ?? event.plan;
+  return <span className="text-xs text-ink-4">{label}</span>;
 }
 
 /** Acciones por fila (aprobar/rechazar, ver, editar, eliminar) — se muestran
@@ -281,6 +261,8 @@ export function AdminEventsPanel({ initialOrganizerId }: { initialOrganizerId?: 
   return (
     <section className="flex flex-col gap-4">
       <h2 className="px-1 text-lg font-bold text-foreground">Eventos</h2>
+
+      <AdminPendingFlyersSection />
 
       {filters.organizer_id && (
         <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-ink-3">

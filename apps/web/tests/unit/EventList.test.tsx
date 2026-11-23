@@ -65,16 +65,21 @@ describe("EventList", () => {
 });
 
 describe("EventList — orden de la agenda", () => {
-  it("orders by date, then plan (Plus → Destacado → Gratis) within the same day, then start time", async () => {
+  // Etapa "publicación libre" sacó la jerarquía por plan (ver
+  // a_revisar.md) — el orden es solo por fecha y, dentro del mismo día,
+  // por hora de inicio en Argentina. Los planes acá son deliberadamente
+  // "al revés" del viejo orden (pro primero, gratis después) para probar
+  // que ya no influyen.
+  it("orders by date, then start time, regardless of plan", async () => {
     server.use(
       http.get(`${API_URL}/api/events`, () =>
         HttpResponse.json([
-          makeEvent({ id: "e1", title: "Gratis temprano", date: "2099-05-01", time: "12:00:00", plan: "gratis" }),
-          makeEvent({ id: "e2", title: "Dest tarde", date: "2099-05-01", time: "23:00:00", plan: "dest" }),
-          makeEvent({ id: "e3", title: "Plus tarde", date: "2099-05-01", time: "23:30:00", plan: "pro" }),
-          makeEvent({ id: "e4", title: "Dest temprano", date: "2099-05-01", time: "20:00:00", plan: "dest" }),
-          makeEvent({ id: "e5", title: "Plus día siguiente", date: "2099-05-02", time: "10:00:00", plan: "pro" }),
-          makeEvent({ id: "e0", title: "Gratis día anterior", date: "2099-04-30", time: "22:00:00", plan: "gratis" }),
+          makeEvent({ id: "e1", title: "Mediodia", date: "2099-05-01", time: "12:00:00", plan: "pro" }),
+          makeEvent({ id: "e2", title: "Noche", date: "2099-05-01", time: "23:00:00", plan: "gratis" }),
+          makeEvent({ id: "e3", title: "Noche tarde", date: "2099-05-01", time: "23:30:00", plan: "gratis" }),
+          makeEvent({ id: "e4", title: "Tardecita", date: "2099-05-01", time: "20:00:00", plan: "pro" }),
+          makeEvent({ id: "e5", title: "Dia siguiente", date: "2099-05-02", time: "10:00:00", plan: "gratis" }),
+          makeEvent({ id: "e0", title: "Dia anterior", date: "2099-04-30", time: "22:00:00", plan: "pro" }),
         ]),
       ),
     );
@@ -83,14 +88,7 @@ describe("EventList — orden de la agenda", () => {
 
     await waitFor(() => expect(screen.getAllByTestId("event-card")).toHaveLength(6));
     const titles = screen.getAllByTestId("event-card").map((card) => card.textContent ?? "");
-    const order = [
-      "Gratis día anterior",
-      "Plus tarde",
-      "Dest temprano",
-      "Dest tarde",
-      "Gratis temprano",
-      "Plus día siguiente",
-    ];
+    const order = ["Dia anterior", "Mediodia", "Tardecita", "Noche", "Noche tarde", "Dia siguiente"];
     order.forEach((title, index) => expect(titles[index]).toContain(title));
   });
 });

@@ -335,3 +335,91 @@ def test_payment_problem_notification_swallows_resend_errors(monkeypatch):
 
     email_module.send_payment_problem_notification_to_admin(**_payment_problem_kwargs(event_title=None))
     # No debe propagar la excepción.
+
+
+# Etapa "publicación libre + moderación de flyers" (ver a_revisar.md)
+
+
+def test_send_pending_flyers_notification_calls_resend(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+    monkeypatch.setattr(settings, "admin_email", "admin@sesale.com.ar")
+    sent = {}
+    monkeypatch.setattr(email_module.resend.Emails, "send", lambda payload: sent.update(payload))
+
+    email_module.send_pending_flyers_notification_to_admin(3, "https://sesale.com.ar")
+
+    assert sent["to"] == ["admin@sesale.com.ar"]
+    assert "3 flyers" in sent["text"]
+    assert "sección Eventos" in sent["text"]
+
+
+def test_send_pending_flyers_notification_singular(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+    sent = {}
+    monkeypatch.setattr(email_module.resend.Emails, "send", lambda payload: sent.update(payload))
+
+    email_module.send_pending_flyers_notification_to_admin(1, "https://sesale.com.ar")
+
+    assert "1 flyer de evento esperando" in sent["text"]
+
+
+def test_send_pending_flyers_notification_skips_when_no_api_key(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", None)
+
+    email_module.send_pending_flyers_notification_to_admin(2, "https://sesale.com.ar")
+    # No debe lanzar excepción.
+
+
+def test_send_pending_flyers_notification_swallows_resend_errors(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+
+    def boom(payload):
+        raise RuntimeError("resend caído")
+
+    monkeypatch.setattr(email_module.resend.Emails, "send", boom)
+
+    email_module.send_pending_flyers_notification_to_admin(2, "https://sesale.com.ar")
+    # No debe propagar la excepción.
+
+
+def test_send_flyer_rejected_email_calls_resend(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+    sent = {}
+    monkeypatch.setattr(email_module.resend.Emails, "send", lambda payload: sent.update(payload))
+
+    email_module.send_flyer_rejected_email(
+        "organizador@sesale.com.ar", "El Tinglado Bar", "Show en vivo", "Imagen borrosa"
+    )
+
+    assert sent["to"] == ["organizador@sesale.com.ar"]
+    assert "Show en vivo" in sent["subject"]
+    assert "Imagen borrosa" in sent["text"]
+
+
+def test_send_flyer_rejected_email_without_reason(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+    sent = {}
+    monkeypatch.setattr(email_module.resend.Emails, "send", lambda payload: sent.update(payload))
+
+    email_module.send_flyer_rejected_email("organizador@sesale.com.ar", "El Tinglado Bar", "Show en vivo", None)
+
+    assert "Motivo" not in sent["text"]
+
+
+def test_send_flyer_rejected_email_skips_when_no_api_key(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", None)
+
+    email_module.send_flyer_rejected_email("organizador@sesale.com.ar", "El Tinglado Bar", "Show en vivo", None)
+    # No debe lanzar excepción.
+
+
+def test_send_flyer_rejected_email_swallows_resend_errors(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+
+    def boom(payload):
+        raise RuntimeError("resend caído")
+
+    monkeypatch.setattr(email_module.resend.Emails, "send", boom)
+
+    email_module.send_flyer_rejected_email("organizador@sesale.com.ar", "El Tinglado Bar", "Show en vivo", None)
+    # No debe propagar la excepción.

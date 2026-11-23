@@ -25,9 +25,8 @@ describe("EventCard", () => {
     expect(screen.getByText("El Tinglado Bar")).toBeInTheDocument();
   });
 
-  // Etapa 10b-1: seSALE.html elimina la etiqueta de texto "Destacado"/
-  // "Destacado Plus" — el plan pago se distingue solo por fondo/borde/
-  // miniatura, nunca por texto en la card pública.
+  // Etapa "publicación libre": el plan ya no afecta la card (ni texto ni
+  // estilo) — la única variante visual es tener o no un flyer aprobado.
   it("does not render any plan text badge, for any plan", () => {
     renderCard(<EventCard event={makeEvent({ plan: "gratis" })} />);
     expect(screen.queryByText("Destacado")).not.toBeInTheDocument();
@@ -48,8 +47,8 @@ describe("EventCard", () => {
     expect(screen.getByText("Música en vivo")).toBeInTheDocument();
   });
 
-  it("plan='gratis' has no accent border nor thumbnail", () => {
-    const event = makeEvent({ plan: "gratis" });
+  it("without a flyer has no accent border nor thumbnail, regardless of plan", () => {
+    const event = makeEvent({ plan: "dest", flyer_url: null });
 
     renderCard(<EventCard event={event} />);
 
@@ -59,11 +58,12 @@ describe("EventCard", () => {
     expect(card.className).not.toContain("linear-gradient");
   });
 
-  // Etapa "Ajustes de diseño reportados" — .evi en seSALE_v2.html no tiene
-  // recuadro propio (ni fondo ni borde) para el plan gratis, a diferencia
-  // del border/bg que trae el componente `Card` por default.
-  it("plan='gratis' has no card box (transparent border/background)", () => {
-    const event = makeEvent({ plan: "gratis" });
+  // Etapa "Ajustes de diseño reportados" (antes solo para "gratis"): sin
+  // flyer, la card es una fila plana sin recuadro propio (ni fondo ni
+  // borde), a diferencia del border/bg que trae el componente `Card` por
+  // default — ahora aplica a cualquier plan, no solo gratis.
+  it("without a flyer has no card box (transparent border/background)", () => {
+    const event = makeEvent({ plan: "gratis", flyer_url: null });
 
     renderCard(<EventCard event={event} />);
 
@@ -72,10 +72,10 @@ describe("EventCard", () => {
     expect(card.className).toContain("bg-transparent");
   });
 
-  // .evi border-bottom en seSALE.html: separador entre filas Gratis, sin
-  // borde en la última (:last-child).
-  it("plan='gratis' draws the row separator on the link, except on the last item", () => {
-    renderCard(<EventCard event={makeEvent({ plan: "gratis" })} />);
+  // .evi border-bottom en seSALE.html: separador entre filas, sin borde en
+  // la última (:last-child) — aplica a todo evento sin flyer.
+  it("without a flyer draws the row separator on the link, except on the last item", () => {
+    renderCard(<EventCard event={makeEvent({ plan: "gratis", flyer_url: null })} />);
 
     const link = screen.getByTestId("event-card-link");
     expect(link.className).toContain("border-b");
@@ -83,27 +83,19 @@ describe("EventCard", () => {
     expect(link.className).toContain("last:border-b-0");
   });
 
-  it.each(["dest", "pro"] as const)("plan='%s' does not get the gratis row separator", (plan) => {
-    renderCard(<EventCard event={makeEvent({ plan })} />);
+  it("with a flyer does not get the flat-row separator, regardless of plan", () => {
+    renderCard(
+      <EventCard event={makeEvent({ plan: "gratis", flyer_url: "/uploads/flyers/1/flyer.jpg" })} />,
+    );
 
     expect(screen.getByTestId("event-card-link").className).not.toContain("border-eviSep");
   });
 
-  it("plan='dest' has the gradient background and the 1.5px accent border", () => {
-    const event = makeEvent({ plan: "dest" });
-
-    renderCard(<EventCard event={event} />);
-
-    const card = screen.getByTestId("event-card");
-    expect(card.className).toContain("border-[1.5px]");
-    expect(card.className).toContain("linear-gradient(135deg,#D4D94A26,#D4D94A0d)");
-  });
-
-  // Etapa "Diseño v3" — Destacado Plus pasa a ser una card de imagen
-  // completa 4:5 (el flyer de fondo) en vez de la fila con miniatura 44×44
-  // que tenía antes (flyer dual desktop/mobile, deprecado).
-  it("plan='pro' with flyer_url shows the flyer as a full-bleed background image, 4:5, pink border", () => {
-    const event = makeEvent({ plan: "pro", flyer_url: "/uploads/flyers/1/flyer.jpg" });
+  // Etapa "Diseño v3" (antes exclusiva del plan Destacado Plus): cualquier
+  // evento con flyer aprobado pasa a ser una card de imagen completa 4:5
+  // (el flyer de fondo) en vez de la fila con miniatura.
+  it("with flyer_url shows the flyer as a full-bleed background image, 4:5, pink border", () => {
+    const event = makeEvent({ plan: "gratis", flyer_url: "/uploads/flyers/1/flyer.jpg" });
 
     const { container } = renderCard(<EventCard event={event} />);
 
@@ -119,19 +111,19 @@ describe("EventCard", () => {
     expect(img).toHaveAttribute("loading", "lazy");
   });
 
-  it("plan='pro' without a flyer shows the placeholder (no <img>), still in the 4:5 card", () => {
+  it("without a flyer shows the flat row (no <img>), any plan", () => {
     const event = makeEvent({ plan: "pro", flyer_url: null });
 
     const { container } = renderCard(<EventCard event={event} />);
 
     expect(container.querySelector("img")).not.toBeInTheDocument();
     const card = screen.getByTestId("event-card");
-    expect(card.className).toContain("aspect-[1080/1350]");
+    expect(card.className).not.toContain("aspect-[1080/1350]");
   });
 
-  it("plan='pro' shows the event data (date, name, hour/venue) in the translucent panel", () => {
+  it("with a flyer shows the event data (date, name, hour/venue) in the translucent panel", () => {
     const event = makeEvent({
-      plan: "pro",
+      plan: "gratis",
       title: "Show con flyer",
       flyer_url: "/uploads/flyers/1/flyer.jpg",
       date: "2099-01-01",
@@ -147,23 +139,12 @@ describe("EventCard", () => {
   });
 
   // Etapa "Diseño v3": seSALE_v3.html elimina el ícono de categoría junto a
-  // la fecha para gratis/dest (ya no existe `.eico` en ningún lado) — el
-  // nivel/categoría solo se distingue por el texto de `.etipo`, sin ícono ni
-  // placeholder de imagen en la fila.
+  // la fecha en la fila plana — el nivel/categoría solo se distingue por
+  // el texto de `.etipo`, sin ícono ni placeholder de imagen.
   // Las únicas svg que quedan en la fila son las de reloj/ubicación (Clock/
   // MapPin) junto a la hora y el lugar — ya no hay un ícono de categoría.
-  it("plan='gratis' without flyer shows no icon nor image, only the text category label", () => {
+  it("without a flyer shows no icon nor image, only the text category label", () => {
     const event = makeEvent({ plan: "gratis", flyer_url: null, categories: ["musica"] });
-
-    const { container } = renderCard(<EventCard event={event} />);
-
-    expect(container.querySelector("img")).not.toBeInTheDocument();
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
-    expect(screen.getByText("Música en vivo")).toBeInTheDocument();
-  });
-
-  it("plan='dest' without flyer shows no icon nor image, only the text category label", () => {
-    const event = makeEvent({ plan: "dest", flyer_url: null, categories: ["musica"] });
 
     const { container } = renderCard(<EventCard event={event} />);
 

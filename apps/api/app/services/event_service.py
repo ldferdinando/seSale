@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
@@ -5,12 +6,14 @@ from sqlalchemy import case, delete, func, or_, union
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
+from app.core.config import settings
+from app.core.email import send_flyer_rejected_email, send_pending_flyers_notification_to_admin
 from app.core.moment import calculate_moments
 from app.core.storage import delete_flyer, upload_flyer
 from app.core.timezone import ARGENTINA_DAY_START_UTC, ARGENTINA_TZ, event_end_datetime, utc_time_to_argentina
 from app.models.category import EventCategory
 from app.models.city import City
-from app.models.event import Event, EventStatus, TicketType
+from app.models.event import Event, EventStatus, FlyerStatus, TicketType
 from app.models.location import Location
 from app.models.moment import EventMoment
 from app.models.plan import PlanType
@@ -19,6 +22,15 @@ from app.schemas.event import EventCreate, EventUpdate
 from app.schemas.location import LocationCreate
 from app.services.category_catalog_service import get_active_category_keys
 from app.services.location_service import create_location_from_event_data, get_location_or_404
+from app.services.site_settings_service import get_site_settings
+
+# Mail agrupado de "flyers pendientes de revisión" (decisión 8 del plan,
+# ver a_revisar.md): sin cron, se evalúa de forma lazy en el mismo request
+# que deja un flyer en pending, y no se reenvía si ya se avisó hace menos
+# de este intervalo — protege la cuota diaria de Resend.
+FLYER_ADMIN_NOTIFICATION_INTERVAL = timedelta(minutes=30)
+
+logger = logging.getLogger(__name__)
 
 _EVENT_LOAD_OPTIONS = (selectinload(Event.location), selectinload(Event.category_links))
 
@@ -127,14 +139,6 @@ def _local_sort_key(event: Event) -> tuple[date, time]:
     return (event.date, utc_time_to_argentina(event.date, event.time))
 
 
-_ORDER_RANK = case(
-    (Event.plan == PlanType.pro, 1),
-    (Event.plan == PlanType.dest, 2),
-    (Event.plan == PlanType.gratis, 3),
-    else_=4,
-)
-
-
 def list_public_events(
     session: Session,
     *,
@@ -151,10 +155,11 @@ def list_public_events(
 ) -> list[Event]:
     """Eventos visibles al público: approved, activos y no vencidos.
 
-    Orden (siempre, independientemente de los filtros activos) — Etapa 11c:
-    1. plan (pro → dest → gratis)
-    2. date ASC (evento más próximo primero)
-    3. hora LOCAL (ART) ASC dentro del mismo día — no `Event.time` (UTC)
+    Orden (siempre, independientemente de los filtros activos) — Etapa
+    "publicación libre" quitó la jerarquía por plan que existía en la
+    Etapa 11c, el resto del criterio (instante real) queda igual:
+    1. date ASC (evento más próximo primero)
+    2. hora LOCAL (ART) ASC dentro del mismo día — no `Event.time` (UTC)
        crudo, ver `_LOCAL_TIME_RANK`
 
     Criterio "¿a qué día pertenece un evento?" para `date_from`/`date_to`
@@ -241,7 +246,8 @@ def list_public_events(
         # no puede combinar índices a través de un OR con subplans, así que
         # hacía seq scan de `events` aunque existan los índices trigram
         # (migración 0032). Con el UNION cada rama usa su propio índice y la
-        # query externa solo resuelve los ids encontrados por PK.
+        # query externa solo resuelve los ids encontrados por PK. Un SELECT
+        # DISTINCT acá rompería el ORDER BY (ver abajo) en Postgres.
         like = f"%{_escape_like(search)}%"
         matching_ids = union(
             select(Event.id).where(Event.title.ilike(like, escape="\\")),
@@ -257,7 +263,7 @@ def list_public_events(
     elif ticket_type == "pago":
         stmt = stmt.where(Event.ticket_type.in_([TicketType.pago, TicketType.anticipo]))
 
-    stmt = stmt.order_by(_ORDER_RANK, Event.date.asc(), _LOCAL_TIME_RANK, Event.time.asc())
+    stmt = stmt.order_by(Event.date.asc(), _LOCAL_TIME_RANK, Event.time.asc())
     if search:
         stmt = stmt.limit(SEARCH_RESULT_LIMIT)
 
@@ -372,7 +378,9 @@ def create_event(
     city_id: UUID | None = None,
     plan: PlanType = PlanType.gratis,
 ) -> Event:
-    """Crea un evento en estado pending para el organizador dado.
+    """Crea un evento, publicado de inmediato (`status=approved`), para el
+    organizador dado — Etapa "publicación libre": ya no hay revisión previa,
+    la moderación se mueve al flyer (ver `upload_event_flyer`).
 
     `city_id`: ciudad efectiva del evento — por default, la ciudad del
     organizador; desde la Etapa 7a el organizador puede elegir otra ciudad
@@ -438,7 +446,7 @@ def create_event(
         time=event_time,
         time_end=time_end,
         date_end=date_end or event_date,
-        status=EventStatus.pending,
+        status=EventStatus.approved,
         plan=effective_plan,
         ticket_type=ticket_type,
         price_at_door=price_at_door,
@@ -685,12 +693,6 @@ def update_event(
         raise PermissionError("No tenés permiso para editar este evento")
 
     data = payload.model_dump(exclude_unset=True)
-    # Etapa 10b-2: si el dueño (no admin) manda ÚNICAMENTE is_active (dar de
-    # baja/volver a publicar), no se resetea `status` a pending más abajo —
-    # ver el comentario junto a esa asignación. Cualquier otro campo en el
-    # payload (aunque venga junto a is_active) mantiene el comportamiento
-    # existente: vuelve a pending.
-    only_toggles_active = set(data.keys()) == {"is_active"}
     # price_mode (Etapa "Modo de precio"): EventUpdate.validate_price_mode ya
     # revisó la combinación dentro de ESTE payload; acá falta la combinación
     # contra lo que ya tiene guardado el evento cuando el payload solo toca
@@ -749,11 +751,10 @@ def update_event(
     # time/time_end pueden haber cambiado — se recalcula siempre (es idempotente).
     _sync_event_moments(session, event)
 
-    # Etapa 10b-2: excepción puntual — un PUT que solo trae is_active (dar de
-    # baja/volver a publicar) no vuelve el evento a pending. Cualquier otro
-    # campo editado por el dueño sigue reseteando a pending, sin cambios.
-    if is_owner and not is_admin and not only_toggles_active:
-        event.status = EventStatus.pending
+    # Etapa "publicación libre": editar un evento ya no lo vuelve a
+    # pending — no hay cola de revisión que lo mire (decisión 4 del plan,
+    # ver a_revisar.md). Antes (Etapa 10b-2) cualquier campo editado por el
+    # dueño, salvo un PUT que solo trajera is_active, resetaba a pending.
 
     event.updated_at = datetime.now(timezone.utc)
     session.add(event)
@@ -790,27 +791,44 @@ def delete_event(session: Session, event_id: UUID, current_user: User) -> Event:
     return event
 
 
-def _check_flyer_permission_and_plan(event: Event, current_user: User) -> None:
-    """Etapa 8b/12b — quién puede gestionar el flyer de un evento:
-
-    - El organizador dueño: solo con plan Destacado Plus (`pro`), tal como
-      lo modela seSALE_primario.html (`selPlan(el, esPlus)`: el bloque de
-      subida solo aparece con Destacado Plus).
-    - El admin: siempre, sin importar el plan del evento (Etapa 12b).
-    - Cualquier otro: 403.
-    """
+def _check_flyer_permission(event: Event, current_user: User) -> bool:
+    """Quién puede gestionar el flyer de un evento — Etapa "publicación
+    libre": ya no depende del plan (antes exclusivo de `pro`, ver
+    a_revisar.md). El organizador dueño o un admin, siempre. Devuelve
+    `True` si quien gestiona es admin (sube directo, sin moderación)."""
     is_owner = event.organizer_id == current_user.id
     is_admin = current_user.role == "admin"
     if not is_owner and not is_admin:
         raise PermissionError("No tenés permiso para gestionar el flyer de este evento")
+    return is_admin
 
-    if is_admin:
-        return
 
-    if event.plan == PlanType.gratis:
-        raise ValueError("El plan Gratuito no incluye flyer. Actualizá tu plan para subir una imagen.")
-    if event.plan == PlanType.dest:
-        raise ValueError("El plan Destacado no incluye flyer. Actualizá a Destacado Plus para subir una imagen.")
+def _maybe_notify_admin_pending_flyers(session: Session) -> None:
+    """Mail agrupado al admin de "hay flyers pendientes de revisión"
+    (decisión 8 del plan, ver a_revisar.md): sin cron, se evalúa en el
+    mismo request que deja un flyer en pending, y no se reenvía si ya se
+    avisó hace menos de FLYER_ADMIN_NOTIFICATION_INTERVAL. Nunca debe
+    romper la subida del flyer — cualquier error acá se loguea y se
+    descarta (mismo criterio defensivo que el resto de `core/email.py`)."""
+    try:
+        site_settings = get_site_settings(session)
+        now = datetime.now(timezone.utc)
+        last = site_settings.last_flyer_admin_notification_at
+        if last is not None and now - last < FLYER_ADMIN_NOTIFICATION_INTERVAL:
+            return
+        pending_count = session.exec(
+            select(func.count(Event.id)).where(
+                Event.flyer_status == FlyerStatus.pending, Event.deleted_at.is_(None)
+            )
+        ).one()
+        if not pending_count:
+            return
+        send_pending_flyers_notification_to_admin(pending_count, settings.frontend_url)
+        site_settings.last_flyer_admin_notification_at = now
+        session.add(site_settings)
+        session.commit()
+    except Exception:
+        logger.exception("Error al evaluar/enviar el aviso de flyers pendientes")
 
 
 def upload_event_flyer(
@@ -822,29 +840,57 @@ def upload_event_flyer(
     filename: str,
     content_type: str,
 ) -> Event:
+    """Sube el flyer de un evento. El admin lo sube directo a `flyer_url`
+    (aprobado, sin pasar por moderación); el organizador dueño lo sube a
+    `flyer_pending_url`, esperando revisión — `flyer_url` (si ya tenía un
+    flyer aprobado) sigue mostrándose mientras tanto (decisión 5 del plan).
+    """
     event = _get_live_event(session, event_id)
 
-    _check_flyer_permission_and_plan(event, current_user)
+    is_admin = _check_flyer_permission(event, current_user)
 
-    # Si ya tenía un flyer, se reemplaza en el storage — no se acumulan
-    # archivos huérfanos. upload_flyer borra el anterior recién después de
-    # validar y procesar el nuevo (P0-4): si es inválido, no se toca el
-    # flyer existente.
-    event.flyer_url = upload_flyer(
-        file_content=file_content,
-        filename=filename,
-        content_type=content_type,
-        event_id=event.id,
-        previous_url=event.flyer_url,
-    )
+    if is_admin:
+        # Reemplaza el flyer aprobado directo. Si había un candidato
+        # pendiente de otra subida, el admin lo está resolviendo con su
+        # propia imagen — se descarta.
+        if event.flyer_pending_url:
+            delete_flyer(event.flyer_pending_url, event.id)
+            event.flyer_pending_url = None
+        event.flyer_url = upload_flyer(
+            file_content=file_content,
+            filename=filename,
+            content_type=content_type,
+            event_id=event.id,
+            previous_url=event.flyer_url,
+        )
+        event.flyer_status = FlyerStatus.approved
+        event.flyer_rejection_reason = None
+    else:
+        event.flyer_pending_url = upload_flyer(
+            file_content=file_content,
+            filename=filename,
+            content_type=content_type,
+            event_id=event.id,
+            previous_url=event.flyer_pending_url,
+        )
+        event.flyer_status = FlyerStatus.pending
+        event.flyer_rejection_reason = None
+
     event.updated_at = datetime.now(timezone.utc)
     session.add(event)
     session.commit()
     session.refresh(event)
+
+    if not is_admin:
+        _maybe_notify_admin_pending_flyers(session)
+
     return event
 
 
 def delete_event_flyer(session: Session, event_id: UUID, current_user: User) -> Event:
+    """Borra el flyer APROBADO y público (`flyer_url`). No cancela un
+    candidato pendiente (`flyer_pending_url`) — el dueño puede simplemente
+    subir otro, que lo reemplaza."""
     event = _get_live_event(session, event_id)
 
     is_owner = event.organizer_id == current_user.id
@@ -859,6 +905,64 @@ def delete_event_flyer(session: Session, event_id: UUID, current_user: User) -> 
     session.add(event)
     session.commit()
     session.refresh(event)
+    return event
+
+
+def list_pending_flyers(session: Session) -> list[Event]:
+    """Eventos con un flyer candidato esperando revisión — panel admin."""
+    stmt = (
+        select(Event)
+        .where(Event.flyer_status == FlyerStatus.pending, Event.deleted_at.is_(None))
+        .options(*_EVENT_LOAD_OPTIONS)
+        .order_by(Event.updated_at.asc())
+    )
+    return session.exec(stmt).all()
+
+
+def approve_event_flyer(session: Session, event_id: UUID) -> Event:
+    """Promueve el flyer candidato a aprobado y público. Si ya había un
+    flyer aprobado (reemplazo, decisión 5 del plan), se borra del storage
+    recién ahora — hasta este momento seguía siendo el que se mostraba."""
+    event = _get_live_event(session, event_id)
+    if event.flyer_status != FlyerStatus.pending or not event.flyer_pending_url:
+        raise ValueError("Este evento no tiene un flyer pendiente de aprobación")
+
+    if event.flyer_url:
+        delete_flyer(event.flyer_url, event.id)
+    event.flyer_url = event.flyer_pending_url
+    event.flyer_pending_url = None
+    event.flyer_status = FlyerStatus.approved
+    event.flyer_rejection_reason = None
+    event.updated_at = datetime.now(timezone.utc)
+    session.add(event)
+    session.commit()
+    session.refresh(event)
+    return event
+
+
+def reject_event_flyer(session: Session, event_id: UUID, reason: str | None) -> Event:
+    """Rechaza el flyer candidato: se borra del storage (decisión 6 del
+    plan) y se avisa al organizador (decisión 7), sin romper el rechazo si
+    el mail falla."""
+    event = _get_live_event(session, event_id)
+    if event.flyer_status != FlyerStatus.pending or not event.flyer_pending_url:
+        raise ValueError("Este evento no tiene un flyer pendiente de aprobación")
+
+    delete_flyer(event.flyer_pending_url, event.id)
+    event.flyer_pending_url = None
+    event.flyer_status = FlyerStatus.rejected
+    event.flyer_rejection_reason = reason
+    event.updated_at = datetime.now(timezone.utc)
+    session.add(event)
+    session.commit()
+    session.refresh(event)
+
+    try:
+        organizer = event.organizer
+        send_flyer_rejected_email(organizer.email, organizer.public_name, event.title, reason)
+    except Exception:
+        logger.exception("Error al enviar el aviso de flyer rechazado para el evento %s", event_id)
+
     return event
 
 

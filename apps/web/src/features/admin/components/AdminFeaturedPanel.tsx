@@ -4,30 +4,22 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from "next/link";
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthStatus } from "@/features/auth/hooks/useAuthStatus";
 import { PlanBadge } from "@/features/events/components/EventCard";
 import { useEvents } from "@/features/events/hooks/useEvents";
 import { useUpdateEventFeatured } from "@/features/events/hooks/useUpdateEventFeatured";
-import { useUpdateEventPlan } from "@/features/events/hooks/useUpdateEventPlan";
-import { PLAN_OPTIONS } from "@/features/events/types";
-import type { Event, EventPlan } from "@/features/events/types";
+import type { Event } from "@/features/events/types";
 import { eventPlaceLabel } from "@/features/events/lib/eventLocation";
 
 function AdminEventRow({ event }: { event: Event }) {
   const { mutate: mutateFeatured, isPending: isTogglingFeatured } = useUpdateEventFeatured();
-  const { mutate: mutatePlan, isPending: isChangingPlan } = useUpdateEventPlan();
 
   function toggleFeatured() {
     mutateFeatured({
       eventId: event.id,
       input: { is_featured: !event.is_featured, featured_until: event.featured_until },
     });
-  }
-
-  function changePlan(plan: EventPlan) {
-    mutatePlan({ eventId: event.id, plan });
   }
 
   return (
@@ -65,19 +57,6 @@ function AdminEventRow({ event }: { event: Event }) {
             }`}
           />
         </button>
-
-        <Select value={event.plan} onValueChange={(value) => changePlan(value as EventPlan)} disabled={isChangingPlan}>
-          <SelectTrigger aria-label={`Plan — ${event.title}`} className="w-[160px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PLAN_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
     </div>
   );

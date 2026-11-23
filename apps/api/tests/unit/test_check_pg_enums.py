@@ -27,6 +27,7 @@ def test_expected_native_enums_from_models():
         ("events", "status"),
         ("events", "plan"),
         ("events", "ticket_type"),
+        ("events", "flyer_status"),
         ("subscriptions", "status"),
     }
     sub = expected[("subscriptions", "status")]

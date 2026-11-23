@@ -4,11 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-const push = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
-}));
-
 import { EventSummaryView } from "@/features/events/components/EventSummaryView";
 import type { EventCreateInput } from "@/features/events/types";
 import { server } from "./mocks/server";
@@ -54,76 +49,39 @@ describe("EventSummaryView", () => {
     expect(screen.getByText("Puerta: $3.000")).toBeInTheDocument();
   });
 
-  it("muestra la sección 'Elegí visibilidad' con los tres planes desde GET /api/plans", async () => {
+  // Etapa "publicación libre": ya no hay planes pagos que elegir al
+  // publicar — EventPlanChooser se reemplazó por PublishEventButton (ver
+  // a_revisar.md).
+  it("muestra el texto aclaratorio de publicación inmediata", () => {
     renderSummary();
 
-    expect(screen.getByText("Elegí visibilidad")).toBeInTheDocument();
-    expect(await screen.findByText("Gratuito")).toBeInTheDocument();
-    expect(screen.getByText("Destacado")).toBeInTheDocument();
-    expect(screen.getByText("Destacado Plus")).toBeInTheDocument();
-    // El precio viene de la API (mockeado en handlers.ts), no está hardcodeado.
-    expect(screen.getByText("$3.500/mes")).toBeInTheDocument();
-    expect(screen.getByText("$6.500/mes")).toBeInTheDocument();
-    // "Gratis" solo para el plan gratuito, nunca debajo de Destacado/Plus.
-    expect(screen.getAllByText("Gratis")).toHaveLength(1);
-    // El plan Banner no es una opción de visibilidad de evento.
-    expect(screen.queryByText("Banner web")).not.toBeInTheDocument();
+    expect(screen.getByText(/Tu evento se publica al instante, sin esperar aprobación/)).toBeInTheDocument();
   });
 
-  it("muestra el texto aclaratorio de revisión", () => {
+  it("no muestra ninguna opción de plan pago", () => {
     renderSummary();
 
-    expect(
-      screen.getByText(/Todos los eventos pasan por revisión antes de publicarse/),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("Elegí visibilidad")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /MercadoPago/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /transferencia/ })).not.toBeInTheDocument();
   });
 
-  it("'Publicar gratis' crea el evento con plan=gratis y avisa con onPublished", async () => {
+  it("'Publicar evento' crea el evento con plan=gratis y avisa con onPublished", async () => {
     let capturedBody: Record<string, unknown> | null = null;
     server.use(
       http.post(`${API_URL}/api/events`, async ({ request }) => {
         capturedBody = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ id: "new-event", plan: "gratis" }, { status: 201 });
+        return HttpResponse.json({ id: "new-event", plan: "gratis", status: "approved" }, { status: 201 });
       }),
     );
     const user = userEvent.setup();
     const { onPublished } = renderSummary();
 
-    await user.click(await screen.findByRole("button", { name: "Publicar gratis" }));
+    await user.click(await screen.findByRole("button", { name: "Publicar evento" }));
 
     await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
     expect(capturedBody).not.toBeNull();
     expect(capturedBody!.plan).toBe("gratis");
-  });
-
-  it("'Pagar con MercadoPago' (Destacado) muestra las opciones de pago (MercadoPago y transferencia)", async () => {
-    const originalLocation = window.location;
-    // @ts-expect-error jsdom no permite navegación real; reemplazamos el objeto por uno espiable
-    delete window.location;
-    window.location = { ...originalLocation, href: "" };
-
-    const user = userEvent.setup();
-    renderSummary();
-
-    await user.click((await screen.findAllByRole("button", { name: "Pagar con MercadoPago" }))[0]);
-
-    await waitFor(() =>
-      expect(window.location.href).toBe("https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-123"),
-    );
-
-    window.location = originalLocation;
-  });
-
-  it("'Pagar por transferencia' navega a /planes/transferencia con el evento recién creado", async () => {
-    const user = userEvent.setup();
-    renderSummary();
-
-    const transferButtons = await screen.findAllByRole("button", { name: "Pagar por transferencia" });
-    await user.click(transferButtons[0]);
-
-    await waitFor(() =>
-      expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/planes\/transferencia\?plan_id=.+&event_id=.+/)),
-    );
   });
 
   it("vuelve al formulario al hacer click en Editar datos", async () => {
@@ -135,30 +93,16 @@ describe("EventSummaryView", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it("muestra un error si falla la publicación gratuita", async () => {
+  it("muestra un error si falla la publicación", async () => {
     server.use(
       http.post(`${API_URL}/api/events`, () => HttpResponse.json({ detail: "Organizador no encontrado" }, { status: 404 })),
     );
     const user = userEvent.setup();
     renderSummary();
 
-    await user.click(await screen.findByRole("button", { name: "Publicar gratis" }));
+    await user.click(await screen.findByRole("button", { name: "Publicar evento" }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Organizador no encontrado"));
-  });
-
-  it("con MercadoPago en pestaña nueva, esta pestaña sigue como publicado (va a Mis eventos)", async () => {
-    const fakeWindow = { location: { href: "" }, closed: false, close: vi.fn(), opener: window };
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(fakeWindow as unknown as Window);
-
-    const user = userEvent.setup();
-    const { onPublished } = renderSummary();
-    await user.click((await screen.findAllByRole("button", { name: "Pagar con MercadoPago" }))[0]);
-
-    await waitFor(() => expect(onPublished).toHaveBeenCalled());
-    expect(fakeWindow.location.href).toBe("https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-123");
-
-    openSpy.mockRestore();
   });
 
   describe("price_mode", () => {

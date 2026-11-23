@@ -29,7 +29,8 @@ async def test_create_event_success(
     assert response.status_code == 201
     body = response.json()
     assert body["title"] == "Show en el bar"
-    assert body["status"] == "pending"
+    # Etapa "publicación libre": se publica de inmediato, sin pending.
+    assert body["status"] == "approved"
     assert body["location"]["name"] == "El Tinglado Bar"
 
 

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { MyEventsView } from "@/features/events/components/MyEventsView";
 import { clearToken, setToken } from "@/features/auth/lib/token-store";
-import { makeEvent, makeSubscription, makeUser } from "./mocks/handlers";
+import { makeOrganizerEvent, makeSubscription, makeUser } from "./mocks/handlers";
 import { server } from "./mocks/server";
 
 const API_URL = "http://localhost:8000";
@@ -37,12 +37,14 @@ describe("MyEventsView", () => {
     expect(await screen.findByText(/Iniciá sesión para ver tus eventos/i)).toBeInTheDocument();
   });
 
-  it("shows the three status groups and defaults to pending when logged in", async () => {
+  // Etapa "publicación libre": los eventos nacen aprobados — "Pendientes"
+  // ya no es el estado típico, el tab por default pasa a "Aprobados".
+  it("shows the three status groups and defaults to approved when logged in", async () => {
     mockLoggedIn();
     renderWithClient();
 
     expect(await screen.findByText("Noche de Rock Nacional")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Pendientes" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Aprobados" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("switches groups and shows an empty state", async () => {
@@ -50,8 +52,8 @@ describe("MyEventsView", () => {
     server.use(
       http.get(`${API_URL}/api/events/mine`, () =>
         HttpResponse.json({
-          pending: [makeEvent({ status: "pending" })],
-          approved: [],
+          pending: [],
+          approved: [makeOrganizerEvent({ status: "approved" })],
           rejected: [],
         }),
       ),
@@ -61,9 +63,47 @@ describe("MyEventsView", () => {
 
     await screen.findByText("Noche de Rock Nacional");
 
-    await user.click(screen.getByRole("tab", { name: "Aprobados" }));
+    await user.click(screen.getByRole("tab", { name: "Rechazados" }));
 
     expect(await screen.findByText("No tenés eventos en este estado.")).toBeInTheDocument();
+  });
+
+  it("shows a notice when the event's flyer is pending approval", async () => {
+    mockLoggedIn();
+    server.use(
+      http.get(`${API_URL}/api/events/mine`, () =>
+        HttpResponse.json({
+          pending: [],
+          approved: [makeOrganizerEvent({ status: "approved", flyer_status: "pending", flyer_pending_url: "/x.webp" })],
+          rejected: [],
+        }),
+      ),
+    );
+    renderWithClient();
+
+    expect(await screen.findByTestId("flyer-pending-notice")).toHaveTextContent(
+      "Tu flyer está pendiente de aprobación.",
+    );
+  });
+
+  it("shows the rejection reason when the event's flyer was rejected", async () => {
+    mockLoggedIn();
+    server.use(
+      http.get(`${API_URL}/api/events/mine`, () =>
+        HttpResponse.json({
+          pending: [],
+          approved: [
+            makeOrganizerEvent({ status: "approved", flyer_status: "rejected", flyer_rejection_reason: "Imagen borrosa" }),
+          ],
+          rejected: [],
+        }),
+      ),
+    );
+    renderWithClient();
+
+    expect(await screen.findByTestId("flyer-rejected-notice")).toHaveTextContent(
+      "Tu flyer no fue aprobado: Imagen borrosa. Podés subir uno nuevo.",
+    );
   });
 
   it("el organizador puede eliminar su evento con confirmación y desaparece del listado", async () => {
@@ -73,8 +113,8 @@ describe("MyEventsView", () => {
     server.use(
       http.get(`${API_URL}/api/events/mine`, () =>
         HttpResponse.json({
-          pending: deleted ? [] : [makeEvent({ id: "evt-1", status: "pending" })],
-          approved: [],
+          pending: [],
+          approved: deleted ? [] : [makeOrganizerEvent({ id: "evt-1", status: "approved" })],
           rejected: [],
         }),
       ),

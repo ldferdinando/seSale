@@ -51,8 +51,10 @@ export function EditarEventoClient({ eventId }: EditarEventoClientProps) {
   }, [isLoadingUser, authStatus, isLoadingEvent, isError, event, canEdit, eventId, router]);
 
   function handleSuccess() {
+    // Etapa "publicación libre": editar ya no vuelve a mandar el evento a
+    // revisión (ver a_revisar.md) — el aviso anterior era falso.
     if (isOwner && !isAdmin) {
-      setNotice("Tu evento fue enviado a revisión nuevamente.");
+      setNotice("Tu evento fue actualizado.");
       setTimeout(() => router.push("/mis-eventos"), 1200);
     } else {
       router.push(`/eventos/${eventId}`);
@@ -131,20 +133,25 @@ export function EditarEventoClient({ eventId }: EditarEventoClientProps) {
         disabledReason={lockedForOwner ? "Este evento ya pasó y no se puede editar." : undefined}
       />
 
-      {/* Etapa 8b — flyer único (4:5, Etapa "Diseño v3"), exclusivo del plan
-          Destacado Plus para el organizador; el admin lo puede gestionar con
-          cualquier plan. La subida ocurre acá (no en /planes): el evento
-          recién pasa a plan="pro" cuando se confirma el pago. */}
-      {(event.plan === "pro" || isAdmin) && (
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <FlyerUpload
-            eventId={eventId}
-            flyerUrl={event.flyer_url}
-            canUpload={isAdmin || event.plan === "pro"}
-            onChange={() => queryClient.invalidateQueries({ queryKey: ["event", eventId] })}
-          />
-        </div>
-      )}
+      {/* Etapa 8b — flyer único (4:5, Etapa "Diseño v3") → Etapa
+          "publicación libre": cualquier evento puede tener uno, sin
+          importar el plan (ver a_revisar.md). El que sube el organizador
+          dueño queda pendiente de aprobación del admin. */}
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <FlyerUpload
+          eventId={eventId}
+          flyerUrl={event.flyer_url}
+          canUpload={canEdit}
+          statusNote={
+            event.flyer_status === "pending"
+              ? "Tu flyer está pendiente de aprobación."
+              : event.flyer_status === "rejected"
+                ? `Tu flyer no fue aprobado${event.flyer_rejection_reason ? `: ${event.flyer_rejection_reason}.` : "."} Podés subir uno nuevo.`
+                : null
+          }
+          onChange={() => queryClient.invalidateQueries({ queryKey: ["event", eventId] })}
+        />
+      </div>
     </main>
   );
 }

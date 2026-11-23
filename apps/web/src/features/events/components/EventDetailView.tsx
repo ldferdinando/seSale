@@ -13,7 +13,6 @@ import {
   Facebook as FacebookIcon,
   Flag,
   Globe,
-  Image as ImageIcon,
   Mail,
   MapPin,
   MessageCircle,
@@ -180,13 +179,12 @@ export function EventDetailView({ event }: EventDetailViewProps) {
   // dirección libre (location_text) es una búsqueda de texto en Maps.
   const locationMapUrl = buildEventMapUrl(event.location, event.location_text, event.city_name);
 
-  // Etapa 8b — el bloque de imagen/placeholder es exclusivo del plan
-  // Destacado Plus (`pro`). Para `dest`/`gratis` no se renderiza nada (ni
-  // espacio reservado), aunque tuvieran un flyer_url cargado (caso raro de
-  // downgrade sin borrar el flyer). Etapa "Diseño v3" — flyer único (4:5),
-  // ya no hay lógica de <picture>/media query eligiendo entre desktop y
-  // mobile (deprecado, Etapa 12b).
-  const isProEvent = event.plan === "pro";
+  // Etapa "publicación libre": cualquier evento puede tener un flyer
+  // aprobado sin importar el plan histórico (ver a_revisar.md) — el bloque
+  // de imagen ya no es exclusivo de `pro`. Si no hay flyer, no se reserva
+  // espacio (ni placeholder). Etapa "Diseño v3" — flyer único (4:5), ya no
+  // hay lógica de <picture>/media query eligiendo entre desktop y mobile
+  // (deprecado, Etapa 12b).
   const flyer = resolveMediaUrl(event.flyer_url);
   const hasFlyer = Boolean(flyer);
 
@@ -202,37 +200,29 @@ export function EventDetailView({ event }: EventDetailViewProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      {isProEvent && (
+      {hasFlyer && flyer && (
         <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-surface-0">
-          {flyer ? (
-            <>
-              {/* P0-4 — next/image con `preload`: el flyer es la imagen más
-                  grande arriba del fold en el detalle. Contenedor 4:5 fijo →
-                  `fill` sin layout shift. */}
-              <Image
-                src={flyer}
-                alt={event.title}
-                fill
-                preload
-                sizes="(max-width: 672px) 100vw, 672px"
-                unoptimized={!isOptimizableMediaUrl(flyer)}
-                onClick={() => setLightboxOpen(true)}
-                className="cursor-pointer object-contain"
-              />
-              <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-bold text-white">
-                <ZoomIn className="h-3.5 w-3.5" aria-hidden />
-                Ver flyer
-              </div>
-            </>
-          ) : (
-            <div className="flex h-full w-full items-center justify-center" data-testid="flyer-placeholder">
-              <ImageIcon className="h-10 w-10 text-ink-5" aria-hidden />
-            </div>
-          )}
+          {/* P0-4 — next/image con `preload`: el flyer es la imagen más
+              grande arriba del fold en el detalle. Contenedor 4:5 fijo →
+              `fill` sin layout shift. */}
+          <Image
+            src={flyer}
+            alt={event.title}
+            fill
+            preload
+            sizes="(max-width: 672px) 100vw, 672px"
+            unoptimized={!isOptimizableMediaUrl(flyer)}
+            onClick={() => setLightboxOpen(true)}
+            className="cursor-pointer object-contain"
+          />
+          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-bold text-white">
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden />
+            Ver flyer
+          </div>
         </div>
       )}
 
-      {isProEvent && hasFlyer && lightboxOpen && flyer && (
+      {hasFlyer && lightboxOpen && flyer && (
         <ImageLightbox src={flyer} alt={event.title} onClose={() => setLightboxOpen(false)} />
       )}
 

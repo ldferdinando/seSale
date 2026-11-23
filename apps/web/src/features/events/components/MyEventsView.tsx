@@ -30,7 +30,10 @@ export function MyEventsView() {
   // AuthProvider todavía restaura la sesión.
   const { status: authStatus, user: currentUser } = useAuthStatus();
   const isLoadingUser = authStatus === "loading";
-  const [status, setStatus] = useState<EventStatus>("pending");
+  // Etapa "publicación libre": los eventos nacen aprobados, "Pendientes"
+  // ya no es el estado típico (solo queda para casos históricos o que un
+  // admin decida frenar a mano) — el tab por default pasa a "Aprobados".
+  const [status, setStatus] = useState<EventStatus>("approved");
   const { data, isLoading, isError } = useMyEvents(Boolean(currentUser));
   // Feature "Duplicar evento" — GET /mine trae TODOS los eventos del
   // organizador (sin paginar), así que agrupar por instance_group_id para
@@ -133,6 +136,17 @@ export function MyEventsView() {
                 getHref={(eventId) => `/eventos/${eventId}`}
               />
               <EventCard event={event} />
+              {event.flyer_status === "pending" && (
+                <p data-testid="flyer-pending-notice" className="px-1 text-xs font-semibold text-ink-3">
+                  Tu flyer está pendiente de aprobación.
+                </p>
+              )}
+              {event.flyer_status === "rejected" && (
+                <p data-testid="flyer-rejected-notice" className="px-1 text-xs font-semibold text-destructive">
+                  Tu flyer no fue aprobado
+                  {event.flyer_rejection_reason ? `: ${event.flyer_rejection_reason}.` : "."} Podés subir uno nuevo.
+                </p>
+              )}
               <div className="flex justify-end gap-2">
                 <Link
                   href={`/publicar?duplicar=${event.id}`}

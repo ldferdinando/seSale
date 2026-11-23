@@ -270,6 +270,73 @@ def send_password_reset_email(
         logger.exception("Error al enviar el email de recuperación de contraseña a %s", user_email)
 
 
+def send_pending_flyers_notification_to_admin(pending_count: int, admin_panel_url: str) -> None:
+    """Avisa al admin que hay flyers de eventos esperando revisión — Etapa
+    "publicación libre + moderación de flyers" (ver a_revisar.md). Mail
+    agrupado con un límite de frecuencia (ver
+    event_service._maybe_notify_admin_pending_flyers), nunca uno por
+    flyer. Mismo patrón defensivo que el resto del módulo: si el envío
+    falla, se loguea pero no se propaga.
+    """
+    if not settings.resend_api_key:
+        logger.warning("RESEND_API_KEY no configurada — no se envía el aviso de flyers pendientes")
+        return
+
+    plural = "s" if pending_count != 1 else ""
+    body = (
+        f"Hay {pending_count} flyer{plural} de evento{plural} esperando revisión.\n\n"
+        f"Revisalos en el panel admin:\n{admin_panel_url}/admin → sección Eventos"
+    )
+
+    try:
+        resend.api_key = settings.resend_api_key
+        resend.Emails.send(
+            {
+                **_sender_fields(),
+                "to": [settings.admin_email],
+                "subject": "Flyers pendientes de revisión — seSALE",
+                "text": body,
+            }
+        )
+    except Exception:
+        logger.exception("Error al enviar el aviso de flyers pendientes")
+
+
+def send_flyer_rejected_email(
+    user_email: str,
+    user_public_name: str,
+    event_title: str,
+    reason: str | None,
+) -> None:
+    """Avisa al organizador que el flyer que subió para un evento no fue
+    aprobado. Mismo patrón defensivo que el resto del módulo: si el envío
+    falla, se loguea pero no se propaga — el rechazo ya quedó guardado."""
+    if not settings.resend_api_key:
+        logger.warning("RESEND_API_KEY no configurada — no se envía el aviso de flyer rechazado a %s", user_email)
+        return
+
+    motivo = f"\nMotivo: {reason}\n" if reason else ""
+    body = (
+        f"Hola {user_public_name},\n\n"
+        f"El flyer que subiste para tu evento \"{event_title}\" no fue aprobado.\n"
+        f"{motivo}\n"
+        f"Podés subir un flyer nuevo desde \"Mis eventos\" cuando quieras."
+    )
+
+    try:
+        resend.api_key = settings.resend_api_key
+        resend.Emails.send(
+            {
+                **_sender_fields(),
+                "to": [user_email],
+                "subject": f"Tu flyer no fue aprobado — {event_title}",
+                "text": body,
+            }
+        )
+    except Exception:
+        logger.exception("Error al enviar el aviso de flyer rechazado a %s", user_email)
+
+
 def send_subscription_rejected_email(
     user_email: str,
     user_public_name: str,

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import type { AdItemAdmin, AdSlot, AdSlotAdmin, MyAdItem } from "@/features/ads/types";
-import type { AdminEvent, Event, EventDetail, EventLocation, EventStats } from "@/features/events/types";
+import type { AdminEvent, Event, EventDetail, EventLocation, EventStats, OrganizerEvent } from "@/features/events/types";
 import type { User } from "@/features/auth/types";
 import type { UserAdmin } from "@/features/users/types";
 import type { AdminCity } from "@/features/cities/types";
@@ -78,6 +78,9 @@ export function makeEventDetail(overrides: Partial<EventDetail> = {}): EventDeta
       member_since: "2024-03-01",
     },
     organizer_subscription: null,
+    flyer_pending_url: null,
+    flyer_status: null,
+    flyer_rejection_reason: null,
     ...overrides,
   };
 }
@@ -122,6 +125,18 @@ export function makeAdminUser(overrides: Partial<UserAdmin> = {}): UserAdmin {
   };
 }
 
+export function makeOrganizerEvent(overrides: Partial<OrganizerEvent> = {}): OrganizerEvent {
+  return {
+    ...makeEvent(),
+    instance_group_id: null,
+    created_at: "2024-03-01T00:00:00Z",
+    flyer_pending_url: null,
+    flyer_status: null,
+    flyer_rejection_reason: null,
+    ...overrides,
+  };
+}
+
 export function makeAdminEvent(overrides: Partial<AdminEvent> = {}): AdminEvent {
   return {
     ...makeEvent(),
@@ -131,6 +146,9 @@ export function makeAdminEvent(overrides: Partial<AdminEvent> = {}): AdminEvent 
     organizer_subscription: null,
     instance_group_id: null,
     created_at: "2024-03-01T00:00:00Z",
+    flyer_pending_url: null,
+    flyer_status: null,
+    flyer_rejection_reason: null,
     ...overrides,
   };
 }
@@ -393,17 +411,19 @@ export const handlers = [
   }),
   http.post(`${API_URL}/api/events`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
-    return HttpResponse.json(makeEvent({ status: "pending", title: body.title as string }), { status: 201 });
+    // Etapa "publicación libre": se publica de inmediato, sin pasar por pending.
+    return HttpResponse.json(makeEvent({ status: "approved", title: body.title as string }), { status: 201 });
   }),
   http.get(`${API_URL}/api/events/mine`, () => {
-    return HttpResponse.json({ pending: [makeEvent({ status: "pending" })], approved: [], rejected: [] });
+    return HttpResponse.json({ pending: [], approved: [makeOrganizerEvent({ status: "approved" })], rejected: [] });
   }),
   http.get(`${API_URL}/api/events/:id`, () => {
     return HttpResponse.json(makeEventDetail());
   }),
   http.put(`${API_URL}/api/events/:id`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
-    return HttpResponse.json(makeEvent({ ...body, status: "pending" } as Partial<Event>));
+    // Etapa "publicación libre": editar ya no resetea a pending.
+    return HttpResponse.json(makeEvent(body as Partial<Event>));
   }),
   http.patch(`${API_URL}/api/events/:id/featured`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
@@ -421,14 +441,34 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
   // Etapa "Diseño v3" — flyer único (antes dual desktop/mobile, Etapa 12b)
+  // → Etapa "publicación libre": default simula la subida del admin (va
+  // directo a aprobado) — los tests que simulan al organizador dueño
+  // sobreescriben este handler para devolver flyer_pending_url en su lugar.
   http.post(`${API_URL}/api/events/:id/flyer`, () => {
-    return HttpResponse.json({ flyer_url: "https://storage.example.com/flyer.jpg" });
+    return HttpResponse.json({
+      flyer_url: "https://storage.example.com/flyer.jpg",
+      flyer_pending_url: null,
+      flyer_status: "approved",
+      flyer_rejection_reason: null,
+    });
   }),
   http.delete(`${API_URL}/api/events/:id/flyer`, () => {
-    return HttpResponse.json({ flyer_url: null });
+    return HttpResponse.json({ flyer_url: null, flyer_pending_url: null, flyer_status: null, flyer_rejection_reason: null });
   }),
   http.get(`${API_URL}/api/admin/events`, () => {
     return HttpResponse.json([makeAdminEvent()]);
+  }),
+  http.get(`${API_URL}/api/admin/events/flyers/pending`, () => {
+    return HttpResponse.json([]);
+  }),
+  http.post(`${API_URL}/api/admin/events/:id/flyer/approve`, () => {
+    return HttpResponse.json(makeAdminEvent({ flyer_status: "approved", flyer_pending_url: null }));
+  }),
+  http.post(`${API_URL}/api/admin/events/:id/flyer/reject`, async ({ request }) => {
+    const body = (await request.json()) as { reason: string | null };
+    return HttpResponse.json(
+      makeAdminEvent({ flyer_status: "rejected", flyer_pending_url: null, flyer_rejection_reason: body.reason }),
+    );
   }),
   http.get(`${API_URL}/api/users`, () => {
     return HttpResponse.json([makeUser()]);

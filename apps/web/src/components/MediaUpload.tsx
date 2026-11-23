@@ -53,7 +53,11 @@ const MEDIA_CONFIG: Record<
     deleteConfirmTitle: "¿Eliminar el flyer?",
     upload: async (id, file) => {
       const res = await uploadEventFlyer(id, file);
-      return { url: res.flyer_url };
+      // Etapa "publicación libre": si lo sube el organizador dueño queda
+      // pendiente (flyer_url sigue null/el anterior) — igual hay que
+      // avisarle al caller que algo cambió, para que refresque el estado
+      // de moderación (ver FlyerUpload.tsx statusNote).
+      return { url: res.flyer_url ?? res.flyer_pending_url };
     },
     remove: async (id) => {
       const res = await deleteEventFlyer(id);

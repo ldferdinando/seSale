@@ -19,7 +19,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EventPlanChooser } from "@/features/events/components/EventPlanChooser";
+import { PublishEventButton } from "@/features/events/components/PublishEventButton";
 import { useCategoryCatalog } from "@/features/events/hooks/useCategoryCatalog";
 import { priceModeLabel } from "@/features/events/lib/priceMode";
 import { TICKET_TYPE_OPTIONS, type Event, type EventCreateInput } from "@/features/events/types";
@@ -51,7 +51,7 @@ function formatPrice(value: number | null | undefined): string {
 interface EventSummaryViewProps {
   payload: EventCreateInput;
   /** Feature "Duplicar evento": id del evento original, si este alta es
-   * una copia — se pasa a EventPlanChooser para que publique contra el
+   * una copia — se pasa a PublishEventButton para que publique contra el
    * endpoint de duplicar en vez del de alta normal. */
   duplicateFromEventId?: string;
   onBack: () => void;
@@ -144,7 +144,7 @@ export function EventSummaryView({ payload, duplicateFromEventId, onBack, onPubl
         </CardContent>
       </Card>
 
-      <EventPlanChooser payload={payload} duplicateFromEventId={duplicateFromEventId} onPublished={onPublished} />
+      <PublishEventButton payload={payload} duplicateFromEventId={duplicateFromEventId} onPublished={onPublished} />
 
       <Button type="button" variant="ghost" onClick={onBack} className="flex items-center gap-2 self-start">
         <Pencil className="h-3.5 w-3.5" aria-hidden />

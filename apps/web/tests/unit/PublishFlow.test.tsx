@@ -63,7 +63,7 @@ describe("PublishFlow", () => {
     expect(screen.queryByText("Elegí tu plan")).not.toBeInTheDocument();
   });
 
-  it("Continuar navega al resumen, que muestra 'Elegir visibilidad'", async () => {
+  it("Continuar navega al resumen, que ya no pregunta por un plan pago", async () => {
     const user = userEvent.setup();
     renderWithClient();
 
@@ -71,10 +71,11 @@ describe("PublishFlow", () => {
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(await screen.findByText("Mi evento de prueba")).toBeInTheDocument();
-    expect(screen.getByText("Elegí visibilidad")).toBeInTheDocument();
+    expect(screen.queryByText("Elegí visibilidad")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publicar evento" })).toBeInTheDocument();
   });
 
-  it("'Publicar gratis' publica el evento y redirige a /mis-eventos", async () => {
+  it("'Publicar evento' publica el evento y redirige a /mis-eventos", async () => {
     const user = userEvent.setup();
     renderWithClient();
 
@@ -82,7 +83,7 @@ describe("PublishFlow", () => {
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(await screen.findByText("Mi evento de prueba")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Publicar gratis" }));
+    await user.click(screen.getByRole("button", { name: "Publicar evento" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/mis-eventos?published=1"));
   });
