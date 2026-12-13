@@ -5,13 +5,17 @@ from datetime import date, time
 import pytest
 from sqlmodel import Session
 
-from app.core.config import settings
 from app.models.city import City
 from app.models.event import Event, EventStatus
 from app.models.location import Location
 from app.models.plan import Plan
 from app.models.user import User
-from app.services.payment_service import create_checkout_preference, verify_mp_signature
+from app.services.payment_service import (
+    EVENT_PLAN_PAYMENTS_DISABLED_MESSAGE,
+    create_checkout_preference,
+    create_transfer_subscription,
+    verify_mp_signature,
+)
 
 SECRET = "test-secret"
 
@@ -67,21 +71,7 @@ def test_verify_mp_signature_rejects_empty_secret_even_with_matching_hmac():
 # (expire_overdue_subscriptions) en la Etapa 8c.
 
 
-def test_create_checkout_preference_without_mp_token_raises_friendly_value_error(
-    session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-    plan_dest: Plan,
-    plan_price_dest,
-    city: City,
-    organizer: User,
-    location: Location,
-):
-    # Etapa 11a — BUG 2: sin MERCADOPAGO_ACCESS_TOKEN configurado (pagos
-    # manuales por ahora), la función no debe llegar a instanciar
-    # `mercadopago.SDK(None)` — eso lanzaría el `ValueError` interno de la
-    # librería ("Param access_token must be a String") con un mensaje que
-    # no tiene sentido para quien usa la app.
-    monkeypatch.setattr(settings, "mercadopago_access_token", None)
+def _make_event(session: Session, *, city: City, organizer: User, location: Location) -> Event:
     event = Event(
         city_id=city.id,
         organizer_id=organizer.id,
@@ -96,6 +86,35 @@ def test_create_checkout_preference_without_mp_token_raises_friendly_value_error
     session.add(event)
     session.commit()
     session.refresh(event)
+    return event
 
-    with pytest.raises(ValueError, match="MercadoPago no está disponible"):
+
+def test_create_checkout_preference_is_blocked_for_event_plans(
+    session: Session,
+    plan_dest: Plan,
+    plan_price_dest,
+    city: City,
+    organizer: User,
+    location: Location,
+):
+    # Fix post-producción (ver a_revisar.md): los planes dest/pro de EVENTO
+    # ya no dan ningún beneficio, así que no se puede iniciar este pago sin
+    # importar el estado de MercadoPago ni del plan.
+    event = _make_event(session, city=city, organizer=organizer, location=location)
+
+    with pytest.raises(ValueError, match=EVENT_PLAN_PAYMENTS_DISABLED_MESSAGE):
         create_checkout_preference(session, user=organizer, plan_id=plan_dest.id, event_id=event.id)
+
+
+def test_create_transfer_subscription_is_blocked_for_event_plans(
+    session: Session,
+    plan_dest: Plan,
+    plan_price_dest,
+    city: City,
+    organizer: User,
+    location: Location,
+):
+    event = _make_event(session, city=city, organizer=organizer, location=location)
+
+    with pytest.raises(ValueError, match=EVENT_PLAN_PAYMENTS_DISABLED_MESSAGE):
+        create_transfer_subscription(session, user=organizer, plan_id=plan_dest.id, event_id=event.id, note=None)

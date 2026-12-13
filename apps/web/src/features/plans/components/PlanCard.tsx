@@ -1,7 +1,6 @@
 "use client";
 
 import { Crown, MessageCircle, Star, Ticket, type LucideIcon } from "lucide-react";
-import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,13 +22,9 @@ function formatPrice(amount: number): string {
 
 interface PlanCardProps {
   plan: Plan;
-  /** Evento al que se le va a aplicar el plan — el pago es por evento, no por cuenta (Etapa 6b-2). */
-  eventId: string;
-  onContratar: (planId: string) => void;
-  isSubmitting: boolean;
 }
 
-export function PlanCard({ plan, eventId, onContratar, isSubmitting }: PlanCardProps) {
+export function PlanCard({ plan }: PlanCardProps) {
   const Icon = PLAN_ICONS[plan.plan_type];
 
   return (
@@ -61,24 +56,11 @@ export function PlanCard({ plan, eventId, onContratar, isSubmitting }: PlanCardP
           </Button>
         )}
 
+        {/* Fix post-producción (ver a_revisar.md): los planes dest/pro de
+            EVENTO ya no dan ningún beneficio y /checkout y /transfer los
+            rechazan server-side — no se ofrece comprarlos. */}
         {(plan.plan_type === "dest" || plan.plan_type === "pro") && (
-          <>
-            {plan.mercadopago_available && (
-              <Button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => onContratar(plan.id)}
-                className="h-11 w-full rounded-xl"
-              >
-                {isSubmitting ? "Redirigiendo..." : "Contratar con MercadoPago"}
-              </Button>
-            )}
-            <Button asChild variant="ghost" className="h-10 w-full rounded-xl text-sm">
-              <Link href={`/planes/transferencia?plan_id=${plan.id}&event_id=${eventId}`}>
-                Pagar por transferencia
-              </Link>
-            </Button>
-          </>
+          <p className="text-xs text-ink-4">Este plan ya no está disponible para eventos.</p>
         )}
 
         {plan.plan_type === "banner" && (

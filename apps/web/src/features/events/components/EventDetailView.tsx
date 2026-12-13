@@ -23,7 +23,6 @@ import {
   PowerOff,
   Share2,
   ShieldCheck,
-  Sparkles,
   Ticket,
   ZoomIn,
 } from "lucide-react";
@@ -517,15 +516,11 @@ export function EventDetailView({ event }: EventDetailViewProps) {
           </Link>
         )}
 
-        {isOwner && event.plan === "gratis" && (
-          <Link
-            href={`/planes?event_id=${event.id}`}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-primary p-3 text-sm font-bold text-primary-foreground"
-          >
-            <Sparkles className="h-4 w-4" aria-hidden />
-            Elegir plan
-          </Link>
-        )}
+        {/* Fix post-producción (ver a_revisar.md): los planes pagos de
+            EVENTO ya no dan ningún beneficio — se sacó el CTA "Elegir plan"
+            (gratis) y los de renovación de los banners de vencimiento, que
+            llevaban a /planes, un checkout ahora bloqueado server-side. Los
+            banners quedan solo informativos. */}
 
         {showExpiryBanner && isExpired && (
           <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3">
@@ -535,12 +530,6 @@ export function EventDetailView({ event }: EventDetailViewProps) {
                 <p className="text-sm font-bold text-destructive">Tu plan destacado venció</p>
                 <p className="text-xs text-ink-4">El evento volvió al plan gratuito.</p>
               </div>
-              <Link
-                href={`/planes?event_id=${event.id}`}
-                className="w-fit rounded-full bg-destructive px-3 py-1.5 text-xs font-bold text-white"
-              >
-                Volver a destacar
-              </Link>
             </div>
           </div>
         )}
@@ -553,14 +542,7 @@ export function EventDetailView({ event }: EventDetailViewProps) {
                 <p className="text-sm font-bold text-[#EF9F27]">
                   Tu plan {planName} vence el {format(featuredUntilDate as Date, "d 'de' MMMM", { locale: es })}
                 </p>
-                <p className="text-xs text-ink-4">Renovalo para seguir apareciendo destacado.</p>
               </div>
-              <Link
-                href={`/planes?event_id=${event.id}`}
-                className="w-fit rounded-full bg-[#EF9F27] px-3 py-1.5 text-xs font-bold text-[#0d0d0d]"
-              >
-                Renovar plan
-              </Link>
             </div>
           </div>
         )}
@@ -569,8 +551,12 @@ export function EventDetailView({ event }: EventDetailViewProps) {
             organizador o un admin (nunca en la vista pública); además solo
             interesa mientras la suscripción siga sin resolver y sea un plan
             pago (dest/pro) — Etapa 6b-1, criterio corregido en Etapa 11a
-            (ver isRelevantOrganizerSubscription) */}
-        {isRelevantOrganizerSubscription(event.organizer_subscription) && (
+            (ver isRelevantOrganizerSubscription). Fix post-producción (ver
+            a_revisar.md): el propio organizador ya no lo ve acá — los
+            avisos de transferencia/pago de plan de EVENTO sin resolver
+            quedan visibles solo para el admin (acá y en AdminEventsPanel,
+            sin cambios). */}
+        {isRelevantOrganizerSubscription(event.organizer_subscription) && currentUser?.role === "admin" && (
           <OrganizerSubscriptionBadge subscription={event.organizer_subscription} />
         )}
 

@@ -13,15 +13,12 @@ import { InstanceBadge } from "@/features/events/components/InstanceBadge";
 import { useDeleteEvent } from "@/features/events/hooks/useDeleteEvent";
 import { useMyEvents } from "@/features/events/hooks/useMyEvents";
 import type { Event, EventStatus, OrganizerEvent } from "@/features/events/types";
-import {
-  PendingPaymentCard,
-  selectResumablePayments,
-} from "@/features/subscriptions/components/PendingPaymentCard";
-import { useMySubscriptions } from "@/features/subscriptions/hooks/useMySubscriptions";
 
+// Fix post-producción (ver a_revisar.md): "Pendientes" se sacó — los eventos
+// se publican al instante, ya no existen en ese estado salvo que un admin
+// frene uno a mano (caso excepcional, sin vista dedicada en Mis eventos).
 const STATUS_TABS: { value: EventStatus; label: string }[] = [
-  { value: "pending", label: "Pendientes" },
-  { value: "approved", label: "Aprobados" },
+  { value: "approved", label: "Publicados" },
   { value: "rejected", label: "Rechazados" },
 ];
 
@@ -30,9 +27,9 @@ export function MyEventsView() {
   // AuthProvider todavía restaura la sesión.
   const { status: authStatus, user: currentUser } = useAuthStatus();
   const isLoadingUser = authStatus === "loading";
-  // Etapa "publicación libre": los eventos nacen aprobados, "Pendientes"
-  // ya no es el estado típico (solo queda para casos históricos o que un
-  // admin decida frenar a mano) — el tab por default pasa a "Aprobados".
+  // Etapa "publicación libre": los eventos nacen aprobados, "Pendientes" ya
+  // no tiene vista propia acá (ver STATUS_TABS) — el tab por default es
+  // "Publicados".
   const [status, setStatus] = useState<EventStatus>("approved");
   const { data, isLoading, isError } = useMyEvents(Boolean(currentUser));
   // Feature "Duplicar evento" — GET /mine trae TODOS los eventos del
@@ -40,11 +37,6 @@ export function MyEventsView() {
   // el indicador "Instancia N" se puede calcular enteramente acá, sin pedir
   // nada más al backend.
   const allMyEvents: OrganizerEvent[] = data ? [...data.pending, ...data.approved, ...data.rejected] : [];
-  // Pagos de MercadoPago interrumpidos (ventana cerrada): se muestran arriba
-  // de las pestañas para que se vean sin importar en qué estado de
-  // moderación esté el evento.
-  const { data: subscriptions } = useMySubscriptions(Boolean(currentUser));
-  const resumablePayments = selectResumablePayments(subscriptions);
   // Borrado lógico del propio evento (DELETE /api/events/{id}): el backend
   // marca deleted_at y deja de devolverlo en /api/events/mine. No se puede
   // deshacer desde la UI — por eso el diálogo de confirmación.
@@ -83,17 +75,6 @@ export function MyEventsView() {
 
   return (
     <div className="flex flex-col gap-6">
-      {resumablePayments.length > 0 && (
-        <section aria-labelledby="pending-payments-title" className="flex flex-col gap-3">
-          <h2 id="pending-payments-title" className="px-1 text-base font-bold text-foreground">
-            Pagos sin completar
-          </h2>
-          {resumablePayments.map((subscription) => (
-            <PendingPaymentCard key={subscription.id} subscription={subscription} />
-          ))}
-        </section>
-      )}
-
       {deleteMessage && (
         <p
           role={deleteMessage.kind === "error" ? "alert" : "status"}

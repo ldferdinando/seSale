@@ -14,12 +14,14 @@ describe("MisEventosPage", () => {
   it("no muestra el mensaje de confirmación sin el query param", async () => {
     await renderPage({});
 
-    expect(screen.queryByText(/Evento publicado/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ya está publicado/i)).not.toBeInTheDocument();
   });
 
-  it("muestra el mensaje de confirmación cuando viene ?published=1", async () => {
+  it("muestra el mensaje de confirmación cuando viene ?published=1, sin mencionar aprobación", async () => {
     await renderPage({ published: "1" });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Evento publicado");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("ya está publicado");
+    expect(status).not.toHaveTextContent(/aprobaci[oó]n/i);
   });
 });

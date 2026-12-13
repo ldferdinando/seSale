@@ -57,6 +57,10 @@ class AdminSubscriptionRead(SubscriptionRead):
     user_id: UUID
     user_email: str
     user_public_name: str
+    # Notas internas (ej. "revisar: posible devolución" que deja el webhook
+    # cuando un pago aprobado llega para una suscripción ya cancelada) —
+    # nunca se expone en SubscriptionRead (vista del organizador).
+    notes: str | None = None
 
 
 class AdminSubscriptionListParams(BaseModel):

@@ -143,160 +143,25 @@ def set_plan_price(
     return new_price
 
 
-def _get_event_for_plan_purchase(session: Session, *, event_id: UUID, user: User) -> Event:
-    """Valida el evento al que se le va a aplicar un plan pago (dest/pro).
+# ── Fix post-producción (ver a_revisar.md): los planes pagos de EVENTO ──────
+# (dest/pro) ya no dan ningún beneficio (decisión 1 de la etapa anterior), así
+# que no tiene sentido dejar que alguien pague por uno. create_checkout_preference
+# y create_transfer_subscription quedan bloqueadas sin excepción — el plan
+# Banner (sin event_id) no pasa por ninguna de las dos, se activa a mano desde
+# el admin (activate_subscription_manually).
 
-    Etapa 6b-2: el plan se compra PARA un evento puntual, elegido por el
-    organizador al momento de pagar — no para toda su cuenta. Solo el dueño
-    del evento o un admin pueden comprarle un plan.
-    """
-    event = session.get(Event, event_id)
-    if event is None or not event.is_active:
-        raise LookupError("Evento no encontrado")
-    if event.organizer_id != user.id and user.role != "admin":
-        raise LookupError("Evento no encontrado")
-    return event
-
-
-class OpenSubscriptionConflictError(ValueError):
-    """El evento ya tiene un aviso de transferencia esperando revisión: no se
-    puede iniciar otro pago (ni MP ni transferencia) hasta que el admin lo
-    resuelva. El router lo traduce en 409."""
-
-
-TRANSFER_UNDER_REVIEW_MESSAGE = (
-    "Ya avisaste una transferencia para este evento y la estamos revisando. "
-    "Si tenés algún problema, escribinos."
+EVENT_PLAN_PAYMENTS_DISABLED_MESSAGE = (
+    "Los planes pagos de eventos ya no dan ningún beneficio: no se puede iniciar "
+    "ni continuar este pago."
 )
-
-
-def _open_event_subscriptions(
-    session: Session, *, event_id: UUID, status: SubscriptionStatus
-) -> list[Subscription]:
-    """Subscriptions del evento en `status`, de la más nueva a la más vieja."""
-    stmt = (
-        select(Subscription)
-        .where(Subscription.event_id == event_id)
-        .where(Subscription.status == status)
-        .order_by(Subscription.created_at.desc())
-    )
-    return list(session.exec(stmt).all())
-
-
-def _ensure_no_transfer_under_review(session: Session, *, event_id: UUID) -> None:
-    if _open_event_subscriptions(session, event_id=event_id, status=SubscriptionStatus.pending_approval):
-        raise OpenSubscriptionConflictError(TRANSFER_UNDER_REVIEW_MESSAGE)
-
-
-def _take_pending_payment_subscription(session: Session, *, event_id: UUID) -> Subscription | None:
-    """Una sola Subscription pending_payment por evento: devuelve la más nueva
-    (para reusarla) y cancela las demás — quedan de antes de este fix, cuando
-    cada intento de checkout creaba una fila nueva.
-    """
-    pending = _open_event_subscriptions(session, event_id=event_id, status=SubscriptionStatus.pending_payment)
-    if not pending:
-        return None
-    for stale in pending[1:]:
-        stale.status = SubscriptionStatus.cancelled
-        session.add(stale)
-    return pending[0]
 
 
 def create_checkout_preference(
     session: Session, *, user: User, plan_id: UUID, event_id: UUID
 ) -> tuple[Subscription, str]:
-    """Crea la preferencia de pago en MercadoPago y una Subscription pending_payment
-    para destacar `event_id`.
-
-    Si el evento ya tiene una pending_payment (checkout abandonado: el
-    organizador cerró la ventana de MP), NO crea otra: genera una preferencia
-    nueva y la reusa, actualizando plan/precio al vigente. La preferencia
-    vieja no se reutiliza (no guardamos su init_point y el precio pudo
-    cambiar) — ver a_revisar.md. Si el evento tiene un aviso de transferencia
-    en revisión, rechaza con OpenSubscriptionConflictError.
-
-    Devuelve (subscription, init_point).
-    """
-    plan = session.get(Plan, plan_id)
-    if plan is None or not plan.is_active:
-        raise LookupError("Plan no encontrado")
-    if plan.plan_type in (PlanType.gratis, PlanType.banner):
-        raise ValueError("Este plan no se paga a través de MercadoPago")
-    if not settings.mercadopago_access_token:
-        # Etapa 11a — BUG 2: pagos manuales por ahora. Sin esto,
-        # `mercadopago.SDK(None)` lanza `ValueError("Param access_token
-        # must be a String")` desde `_get_mp_sdk()` (antes de cualquier
-        # try/except de esta función) y el router lo traduce en un 400
-        # crudo, con el mensaje interno de la librería. `GET /api/plans`
-        # ya expone `mercadopago_available` para que el frontend oculte
-        # el botón de MP y deje solo la transferencia manual.
-        raise ValueError("El pago con MercadoPago no está disponible por ahora — usá la opción de transferencia")
-
-    event = _get_event_for_plan_purchase(session, event_id=event_id, user=user)
-    _ensure_no_transfer_under_review(session, event_id=event.id)
-
-    price = get_current_plan_price(session, plan_id)
-    if price is None:
-        raise LookupError("El plan no tiene un precio vigente")
-
-    external_reference = f"{user.id}:{plan.id}:{price.id}:{event.id}"
-    preference_data = {
-        "items": [
-            {
-                "title": f"{plan.name} — seSALE",
-                "quantity": 1,
-                "unit_price": float(price.amount),
-                "currency_id": price.currency,
-            }
-        ],
-        "back_urls": {
-            "success": f"{settings.frontend_url}/planes/pago-exitoso",
-            "failure": f"{settings.frontend_url}/planes/pago-fallido",
-            "pending": f"{settings.frontend_url}/planes/pago-pendiente",
-        },
-        "auto_return": "approved",
-        "notification_url": f"{settings.api_url}/api/webhooks/mercadopago",
-        "external_reference": external_reference,
-    }
-
-    sdk = _get_mp_sdk()
-    try:
-        result = sdk.preference().create(preference_data)
-    except Exception:
-        logger.exception("Excepción llamando a la API de MercadoPago (preference.create)")
-        raise RuntimeError(GENERIC_MP_ERROR) from None
-
-    response = result.get("response", {})
-    if result.get("status", 200) >= 300 or "id" not in response or "init_point" not in response:
-        logger.error("MercadoPago rechazó la creación de la preferencia: %s", response)
-        raise RuntimeError(GENERIC_MP_ERROR)
-
-    preference_id = str(response["id"])
-    init_point = response["init_point"]
-
-    now = datetime.now(timezone.utc)
-    subscription = _take_pending_payment_subscription(session, event_id=event.id)
-    if subscription is None:
-        subscription = Subscription(
-            user_id=user.id,
-            event_id=event.id,
-            status=SubscriptionStatus.pending_payment,
-        )
-    # user_id también se pisa: external_reference lleva el id de quien paga y
-    # el webhook (_find_pending_subscription) busca por él.
-    subscription.user_id = user.id
-    subscription.plan_id = plan.id
-    subscription.plan_price_id = price.id
-    subscription.payment_method = "mercadopago"
-    subscription.starts_at = now
-    subscription.expires_at = now
-    subscription.mp_payment_id = preference_id
-    subscription.amount_paid = price.amount
-    subscription.currency = price.currency
-    session.add(subscription)
-    session.commit()
-    session.refresh(subscription)
-    return subscription, init_point
+    """Bloqueada — ver nota arriba. Antes creaba la preferencia de pago en
+    MercadoPago y una Subscription pending_payment para destacar `event_id`."""
+    raise ValueError(EVENT_PLAN_PAYMENTS_DISABLED_MESSAGE)
 
 
 def verify_mp_signature(
@@ -351,20 +216,58 @@ def _parse_external_reference(external_reference: str) -> tuple[UUID, UUID, UUID
     )
 
 
-def _find_pending_subscription(
-    session: Session, *, user_id: UUID, plan_id: UUID, plan_price_id: UUID, event_id: UUID | None
+def _find_subscription_by_reference(
+    session: Session,
+    *,
+    user_id: UUID,
+    plan_id: UUID,
+    plan_price_id: UUID,
+    event_id: UUID | None,
+    status: SubscriptionStatus,
 ) -> Subscription | None:
     stmt = (
         select(Subscription)
         .where(Subscription.user_id == user_id)
         .where(Subscription.plan_id == plan_id)
         .where(Subscription.plan_price_id == plan_price_id)
-        .where(Subscription.status == SubscriptionStatus.pending_payment)
+        .where(Subscription.status == status)
         .order_by(Subscription.created_at.desc())
     )
     if event_id is not None:
         stmt = stmt.where(Subscription.event_id == event_id)
     return session.exec(stmt).first()
+
+
+def _find_pending_subscription(
+    session: Session, *, user_id: UUID, plan_id: UUID, plan_price_id: UUID, event_id: UUID | None
+) -> Subscription | None:
+    return _find_subscription_by_reference(
+        session,
+        user_id=user_id,
+        plan_id=plan_id,
+        plan_price_id=plan_price_id,
+        event_id=event_id,
+        status=SubscriptionStatus.pending_payment,
+    )
+
+
+def _find_cancelled_subscription(
+    session: Session, *, user_id: UUID, plan_id: UUID, plan_price_id: UUID, event_id: UUID | None
+) -> Subscription | None:
+    """Usada por handle_approved_payment para detectar un pago aprobado que
+
+    llega para una suscripción que YA cancelamos (fix post-producción: los
+    planes de evento pendientes se cierran, ver a_revisar.md) — para no
+    reactivar el beneficio ni crear una fila duplicada por error.
+    """
+    return _find_subscription_by_reference(
+        session,
+        user_id=user_id,
+        plan_id=plan_id,
+        plan_price_id=plan_price_id,
+        event_id=event_id,
+        status=SubscriptionStatus.cancelled,
+    )
 
 
 def _apply_plan_to_organizer_events(session: Session, *, user_id: UUID, plan_type: PlanType, featured_until: datetime) -> None:
@@ -401,20 +304,56 @@ def _apply_plan_to_event(session: Session, *, event_id: UUID | None, plan_type: 
     session.add(event)
 
 
+CANCELLED_PAYMENT_WARNING = (
+    "Pago de MercadoPago aprobado para una suscripción cancelada (subscription_id=%s): "
+    "no se reactiva el beneficio, revisar posible devolución."
+)
+
+
 def handle_approved_payment(session: Session, payment_data: dict) -> Subscription:
-    """Activa (idempotente) la Subscription correspondiente a un pago approved."""
+    """Activa (idempotente) la Subscription correspondiente a un pago approved.
+
+    Fix post-producción (ver a_revisar.md): si la suscripción ya está
+    `cancelled` (por ejemplo, un plan de evento que cerramos porque ya no da
+    ningún beneficio, y el organizador terminó de pagar en una pestaña de MP
+    que había quedado abierta), NO la reactiva ni crea una fila nueva — solo
+    la deja marcada (mp_payment_id + nota) para que el admin la vea y gestione
+    la devolución. Antes de este fix, no se detectaba este caso y se creaba
+    una Subscription nueva en pending_payment que terminaba activa.
+    """
     payment_id = str(payment_data["id"])
 
     existing = session.exec(
         select(Subscription).where(Subscription.mp_payment_id == payment_id)
     ).first()
-    if existing is not None and existing.status == SubscriptionStatus.active:
-        return existing
+    if existing is not None:
+        if existing.status == SubscriptionStatus.active:
+            return existing
+        if existing.status == SubscriptionStatus.cancelled:
+            logger.warning(CANCELLED_PAYMENT_WARNING, existing.id)
+            return existing
 
     user_id, plan_id, plan_price_id, event_id = _parse_external_reference(payment_data["external_reference"])
     subscription = existing or _find_pending_subscription(
         session, user_id=user_id, plan_id=plan_id, plan_price_id=plan_price_id, event_id=event_id
     )
+
+    if subscription is None:
+        cancelled = _find_cancelled_subscription(
+            session, user_id=user_id, plan_id=plan_id, plan_price_id=plan_price_id, event_id=event_id
+        )
+        if cancelled is not None:
+            logger.warning(CANCELLED_PAYMENT_WARNING, cancelled.id)
+            cancelled.mp_payment_id = payment_id
+            flag = (
+                f"Pago de MercadoPago ({payment_id}) aprobado después de cancelar esta "
+                "suscripción — revisar: posible devolución."
+            )
+            cancelled.notes = f"{cancelled.notes} | {flag}" if cancelled.notes else flag
+            session.add(cancelled)
+            session.commit()
+            session.refresh(cancelled)
+            return cancelled
 
     now = datetime.now(timezone.utc)
     if subscription is None:
@@ -505,54 +444,12 @@ def get_latest_subscriptions_by_event(session: Session, event_ids: list[UUID]) -
 def create_transfer_subscription(
     session: Session, *, user: User, plan_id: UUID, event_id: UUID, note: str | None
 ) -> Subscription:
-    """Etapa 6b-1/6b-2: el usuario avisa que ya transfirió para destacar
-    `event_id` — crea una Subscription pending_approval, sin cobrar nada acá.
-    El admin la revisa y aprueba/rechaza desde el panel (`review_subscription`).
-    El comprobante en sí se manda por fuera del sistema (WhatsApp/mail) — ver
-    a_revisar.md, Etapa 6b-1.
-
-    Sin duplicados: si el evento tiene una pending_payment de MercadoPago
-    (checkout abandonado), la convierte en el aviso de transferencia en vez
-    de crear otra fila; si ya hay un aviso en revisión, rechaza con
-    OpenSubscriptionConflictError.
-    """
-    plan = session.get(Plan, plan_id)
-    if plan is None or not plan.is_active:
-        raise LookupError("Plan no encontrado")
-    # Mismo criterio que create_checkout_preference: el plan gratis no se paga
-    # (nada que transferir) y el plan Banner es a convenir con el admin
-    # (pricing_type=custom, no pasa por este flujo tampoco).
-    if plan.plan_type in (PlanType.gratis, PlanType.banner) or plan.pricing_type != PricingType.fixed:
-        raise ValueError("Este plan no admite pago por transferencia")
-
-    event = _get_event_for_plan_purchase(session, event_id=event_id, user=user)
-    _ensure_no_transfer_under_review(session, event_id=event.id)
-
-    price = get_current_plan_price(session, plan_id)
-    if price is None:
-        raise LookupError("El plan no tiene un precio vigente")
-
-    now = datetime.now(timezone.utc)
-    subscription = _take_pending_payment_subscription(session, event_id=event.id)
-    if subscription is None:
-        subscription = Subscription(user_id=user.id, event_id=event.id)
-    subscription.plan_id = plan.id
-    subscription.plan_price_id = price.id
-    subscription.status = SubscriptionStatus.pending_approval
-    subscription.payment_method = "transfer"
-    subscription.transfer_note = note
-    subscription.starts_at = now  # placeholder hasta que el admin apruebe, igual que create_checkout_preference
-    subscription.expires_at = now
-    # La preferencia de MP de la pendiente reusada ya no aplica: si después
-    # se pagara igual, el webhook no la encuentra como pending_payment y
-    # crea su propia Subscription activa (ver handle_approved_payment).
-    subscription.mp_payment_id = None
-    subscription.amount_paid = price.amount
-    subscription.currency = price.currency
-    session.add(subscription)
-    session.commit()
-    session.refresh(subscription)
-    return subscription
+    """Bloqueada — mismo motivo que create_checkout_preference (ver esa nota):
+    los planes dest/pro de EVENTO ya no dan ningún beneficio, así que no se
+    puede avisar una transferencia para destacar `event_id`. Antes convertía
+    la pending_payment existente (o creaba una) en una Subscription
+    pending_approval para que el admin la revise."""
+    raise ValueError(EVENT_PLAN_PAYMENTS_DISABLED_MESSAGE)
 
 
 def report_payment_problem(

@@ -225,7 +225,9 @@ describe("EventDetailView", () => {
     expect(screen.queryByText("Editar evento")).not.toBeInTheDocument();
   });
 
-  it("shows the organizer's payment status when the event is pending and the plan is dest/pro (owner/admin only)", async () => {
+  it("shows the organizer's payment status to an admin viewer when the plan is dest/pro", async () => {
+    const ADMIN_ID = "55555555-5555-5555-5555-555555555555";
+    mockLoggedInAs(makeUser({ id: ADMIN_ID, role: "admin" }));
     const event = makeEventDetail({
       status: "pending",
       organizer_subscription: {
@@ -241,8 +243,36 @@ describe("EventDetailView", () => {
 
     renderWithClient(event);
 
-    expect(screen.getByText(/pendiente de revisión/)).toBeInTheDocument();
+    expect(await screen.findByText(/pendiente de revisión/)).toBeInTheDocument();
     expect(screen.getByText(/Ya transferí, mando el comprobante por WhatsApp/)).toBeInTheDocument();
+  });
+
+  // Fix post-producción (ver a_revisar.md): decisión 2 — un aviso de
+  // transferencia de plan de EVENTO sin resolver ya no se muestra al propio
+  // organizador acá (sigue visible para el admin, arriba, y en
+  // AdminEventsPanel). No hay beneficio que avisarle: los planes de evento
+  // no dan ninguno.
+  it("does not show the organizer's own payment status to the organizer (non-admin)", async () => {
+    const OWNER_ID = "44444444-4444-4444-4444-444444444444";
+    mockLoggedInAs(makeUser({ id: OWNER_ID, role: "user" }));
+    const event = makeEventDetail({
+      status: "pending",
+      organizer_id: OWNER_ID,
+      organizer_subscription: {
+        status: "pending_approval",
+        payment_method: "transfer",
+        plan_name: "Destacado",
+        plan_type: "dest",
+        transfer_note: "Ya transferí, mando el comprobante por WhatsApp",
+        created_at: "2099-01-01T00:00:00Z",
+        reviewed_at: null,
+      },
+    });
+
+    renderWithClient(event);
+
+    await screen.findByText(event.title);
+    expect(screen.queryByText(/pendiente de revisión/)).not.toBeInTheDocument();
   });
 
   it("does not show any payment status block when organizer_subscription is null", () => {
@@ -251,11 +281,13 @@ describe("EventDetailView", () => {
     expect(screen.queryByText(/pendiente de revisión/)).not.toBeInTheDocument();
   });
 
-  it("Etapa 11a — bug real: sigue mostrando el estado de pago pendiente aunque el evento ya esté aprobado", () => {
+  it("Etapa 11a — bug real: sigue mostrando el estado de pago pendiente a un admin aunque el evento ya esté aprobado", async () => {
     // Ver OrganizerSubscriptionBadge.tsx: antes se ocultaba apenas el
     // evento pasaba a "approved", aunque la suscripción (pago) siguiera sin
     // revisar — el admin perdía de vista que faltaba aprobarla en
     // Suscripciones y el evento quedaba en "gratis" para siempre.
+    const ADMIN_ID = "55555555-5555-5555-5555-555555555555";
+    mockLoggedInAs(makeUser({ id: ADMIN_ID, role: "admin" }));
     const event = makeEventDetail({
       status: "approved",
       organizer_subscription: {
@@ -271,7 +303,7 @@ describe("EventDetailView", () => {
 
     renderWithClient(event);
 
-    expect(screen.getByText(/pendiente de revisión/)).toBeInTheDocument();
+    expect(await screen.findByText(/pendiente de revisión/)).toBeInTheDocument();
   });
 
   it("does not show the payment status block once the subscription is already active", () => {
@@ -469,7 +501,9 @@ describe("EventDetailView", () => {
       renderWithClient(event);
 
       expect(await screen.findByText(/Tu plan Destacado Plus vence el/)).toBeInTheDocument();
-      expect(screen.getByText("Renovar plan")).toBeInTheDocument();
+      // Fix post-producción (ver a_revisar.md): el CTA de renovación se sacó
+      // — los planes de evento ya no se pueden comprar ni renovar.
+      expect(screen.queryByText("Renovar plan")).not.toBeInTheDocument();
     });
 
     it("shows the red banner when featured_until already passed and the current user is the organizer", async () => {
@@ -479,7 +513,8 @@ describe("EventDetailView", () => {
       renderWithClient(event);
 
       expect(await screen.findByText("Tu plan destacado venció")).toBeInTheDocument();
-      expect(screen.getByText("Volver a destacar")).toBeInTheDocument();
+      // Fix post-producción (ver a_revisar.md): el CTA de renovación se sacó.
+      expect(screen.queryByText("Volver a destacar")).not.toBeInTheDocument();
     });
 
     it("does not show any expiry banner for an anonymous visitor", async () => {

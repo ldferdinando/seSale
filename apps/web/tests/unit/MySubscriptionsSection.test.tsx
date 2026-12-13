@@ -19,11 +19,21 @@ function renderWithClient() {
 }
 
 describe("MySubscriptionsSection", () => {
-  it("muestra el banner de revisión cuando hay una suscripción pending_approval", async () => {
+  // Fix post-producción (ver a_revisar.md): el bloque de pago de MercadoPago
+  // sin completar se sacó por completo (los planes de evento no dan ningún
+  // beneficio) y los avisos de transferencia de plan de EVENTO ya no se
+  // muestran al organizador — solo los de Banner (event_id null).
+
+  it("muestra el banner de revisión para un aviso de transferencia de Banner (sin evento)", async () => {
     server.use(
       http.get(`${API_URL}/api/subscriptions/me`, () =>
         HttpResponse.json([
-          makeSubscription({ status: "pending_approval", payment_method: "transfer", event_title: null }),
+          makeSubscription({
+            status: "pending_approval",
+            payment_method: "transfer",
+            event_id: null,
+            event_title: null,
+          }),
         ]),
       ),
     );
@@ -33,22 +43,20 @@ describe("MySubscriptionsSection", () => {
     expect(await screen.findByText(/Tu comprobante de pago está siendo revisado/)).toBeInTheDocument();
   });
 
-  it("el banner de revisión menciona el evento cuando la API lo manda", async () => {
+  it("no muestra nada para un aviso de transferencia de plan de EVENTO", async () => {
     server.use(
       http.get(`${API_URL}/api/subscriptions/me`, () =>
         HttpResponse.json([
-          makeSubscription({
-            status: "pending_approval",
-            payment_method: "transfer",
-            event_title: "Peña Folclórica",
-          }),
+          makeSubscription({ status: "pending_approval", payment_method: "transfer", event_title: "Peña Folclórica" }),
         ]),
       ),
     );
 
     renderWithClient();
 
-    expect(await screen.findByText(/Peña Folclórica/)).toBeInTheDocument();
+    expect(await screen.findByText("No tenés un plan activo todavía.")).toBeInTheDocument();
+    expect(screen.queryByText(/está siendo revisado/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Peña Folclórica/)).not.toBeInTheDocument();
   });
 
   it("muestra la suscripción activa sin banner de revisión", async () => {
@@ -64,7 +72,7 @@ describe("MySubscriptionsSection", () => {
     expect(screen.queryByText(/está siendo revisado/)).not.toBeInTheDocument();
   });
 
-  it("avisa de un pago de MercadoPago sin completar y linkea a Mis eventos", async () => {
+  it("no muestra nada para una suscripción de evento pending_payment", async () => {
     server.use(
       http.get(`${API_URL}/api/subscriptions/me`, () =>
         HttpResponse.json([makeSubscription({ status: "pending_payment" })]),
@@ -73,10 +81,7 @@ describe("MySubscriptionsSection", () => {
 
     renderWithClient();
 
-    expect(
-      await screen.findByText('Tu pago con MercadoPago para "Noche de Rock Nacional" quedó sin completar.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Retomar el pago en Mis eventos/ })).toHaveAttribute("href", "/mis-eventos");
-    expect(screen.queryByText("No tenés un plan activo todavía.")).not.toBeInTheDocument();
+    expect(await screen.findByText("No tenés un plan activo todavía.")).toBeInTheDocument();
+    expect(screen.queryByText(/quedó sin completar/)).not.toBeInTheDocument();
   });
 });

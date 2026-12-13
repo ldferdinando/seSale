@@ -87,17 +87,13 @@ describe("MiCuentaPage", () => {
     expect(screen.queryByText(/Contactanos por WhatsApp para verificar tu identidad/i)).not.toBeInTheDocument();
   });
 
-  it("sin plan activo, ofrece elegir un evento para destacar", async () => {
+  it("sin plan activo, muestra el estado vacío", async () => {
     server.use(http.get(`${API_URL}/api/users/me`, () => HttpResponse.json(makeUser())));
     setToken("test-token");
 
     renderWithClient();
 
     expect(await screen.findByText(/No tenés un plan activo todavía/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Elegir un evento para destacar/i })).toHaveAttribute(
-      "href",
-      "/mis-eventos",
-    );
   });
 
   it("muestra las suscripciones activas del usuario", async () => {

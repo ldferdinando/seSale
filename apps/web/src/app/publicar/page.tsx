@@ -24,7 +24,7 @@ export default async function PublicarEventoPage({ searchParams }: PublicarEvent
           <p className="text-sm text-ink-4">
             {duplicar
               ? "Revisá los datos, elegí la nueva fecha y hora, y editá lo que haga falta."
-              : "Tu evento queda pendiente de aprobación antes de aparecer en la agenda."}
+              : "Tu evento se publica al instante, sin esperar aprobación. Si subís un flyer, pasa por una revisión rápida antes de mostrarse."}
           </p>
         </div>
       </header>

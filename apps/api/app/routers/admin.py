@@ -133,6 +133,7 @@ def _to_admin_subscription_read(sub: Subscription) -> AdminSubscriptionRead:
         user_id=sub.user_id,
         user_email=sub.user.email,
         user_public_name=sub.user.public_name,
+        notes=sub.notes,
     )
 
 

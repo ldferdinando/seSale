@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator, Generator
-from datetime import date
+from datetime import date, datetime, timezone
+from uuid import UUID
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -15,6 +16,7 @@ from app.models import City, Location, Plan, PlanPrice, PlanType, User
 from app.models.event_category_catalog import EventCategoryCatalog
 from app.models.gastro_type_catalog import GastroTypeCatalog
 from app.models.plan import PricingType
+from app.models.subscription import Subscription, SubscriptionStatus
 
 # Etapa 12a — mismos 13 keys/10 keys que antes vivían hardcodeados en
 # VALID_CATEGORIES (schemas/event.py) y GASTRO_TYPES
@@ -249,3 +251,44 @@ def fake_mp_sdk_fixture(monkeypatch: pytest.MonkeyPatch) -> FakeMPSDK:
     # igual.
     monkeypatch.setattr(settings, "mercadopago_access_token", "TEST-fake-access-token")
     return sdk
+
+
+def make_subscription(
+    session: Session,
+    *,
+    user: User,
+    plan: Plan,
+    plan_price: PlanPrice,
+    event_id: UUID | None = None,
+    status: SubscriptionStatus = SubscriptionStatus.pending_payment,
+    payment_method: str = "mercadopago",
+    mp_payment_id: str | None = "pref-123",
+    **kwargs,
+) -> Subscription:
+    """Crea una Subscription directo en la DB, sin pasar por /checkout ni
+    /transfer — fix post-producción (ver a_revisar.md): esos endpoints
+    bloquean cualquier plan de EVENTO, así que los tests que necesitan una
+    suscripción en un estado dado (para probar el webhook, el panel admin,
+    etc.) la construyen directamente, igual que ya hacían varios tests con
+    Subscription(...) antes de este fix.
+    """
+    now = datetime.now(timezone.utc)
+    defaults = dict(
+        user_id=user.id,
+        plan_id=plan.id,
+        plan_price_id=plan_price.id,
+        event_id=event_id,
+        status=status,
+        payment_method=payment_method,
+        starts_at=now,
+        expires_at=now,
+        mp_payment_id=mp_payment_id,
+        amount_paid=plan_price.amount,
+        currency=plan_price.currency,
+    )
+    defaults.update(kwargs)
+    subscription = Subscription(**defaults)
+    session.add(subscription)
+    session.commit()
+    session.refresh(subscription)
+    return subscription

@@ -26,7 +26,7 @@ export default async function MisEventosPage({ searchParams }: MisEventosPagePro
           className="flex items-center gap-2 rounded-xl border border-brand-green/30 bg-brand-green/10 px-4 py-3 text-sm font-semibold text-brand-green"
         >
           <CheckCircle2 className="h-4 w-4 flex-shrink-0" aria-hidden />
-          Evento publicado. Quedó pendiente de aprobación — te avisamos cuando esté visible.
+          ¡Listo! Tu evento ya está publicado.
         </p>
       )}
 

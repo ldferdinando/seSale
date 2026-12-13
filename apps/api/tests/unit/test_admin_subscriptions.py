@@ -8,7 +8,7 @@ from app.models.event import Event, EventStatus
 from app.models.plan import Plan
 from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.user import User
-from tests.conftest import FakeMPSDK
+from tests.conftest import make_subscription
 
 
 def _make_event(session: Session, *, organizer: User, location, city, **kwargs) -> Event:
@@ -31,17 +31,16 @@ def _make_event(session: Session, *, organizer: User, location, city, **kwargs) 
     return event
 
 
-async def _make_pending_subscription(
-    client: AsyncClient, plan_dest: Plan, event: Event, headers: dict[str, str], fake_mp_sdk: FakeMPSDK
+def _make_pending_subscription(
+    session: Session, *, organizer: User, plan_dest: Plan, plan_price_dest, event: Event
 ) -> str:
-    response = await client.post(
-        "/api/subscriptions/checkout",
-        json={"plan_id": str(plan_dest.id), "event_id": str(event.id)},
-        headers=headers,
+    # Fix post-producción (ver a_revisar.md): /checkout bloquea cualquier
+    # plan de EVENTO, así que esta suscripción pending_payment se crea
+    # directo en la DB en vez de pasar por ese endpoint.
+    subscription = make_subscription(
+        session, user=organizer, plan=plan_dest, plan_price=plan_price_dest, event_id=event.id
     )
-    assert response.status_code == 200
-    body = await client.get("/api/subscriptions/me", headers=headers)
-    return body.json()[0]["id"]
+    return str(subscription.id)
 
 
 async def test_get_admin_subscriptions_as_admin(
@@ -54,10 +53,9 @@ async def test_get_admin_subscriptions_as_admin(
     plan_price_dest,
     user_token_headers: dict[str, str],
     admin_token_headers: dict[str, str],
-    fake_mp_sdk: FakeMPSDK,
 ):
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    await _make_pending_subscription(client, plan_dest, event, user_token_headers, fake_mp_sdk)
+    _make_pending_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     response = await client.get("/api/admin/subscriptions", headers=admin_token_headers)
 
@@ -85,10 +83,9 @@ async def test_get_admin_subscriptions_filters_by_status(
     plan_price_dest,
     user_token_headers: dict[str, str],
     admin_token_headers: dict[str, str],
-    fake_mp_sdk: FakeMPSDK,
 ):
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    await _make_pending_subscription(client, plan_dest, event, user_token_headers, fake_mp_sdk)
+    _make_pending_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     response = await client.get(
         "/api/admin/subscriptions?status=active", headers=admin_token_headers
@@ -108,10 +105,9 @@ async def test_activate_subscription_as_admin_updates_events(
     plan_price_dest,
     user_token_headers: dict[str, str],
     admin_token_headers: dict[str, str],
-    fake_mp_sdk: FakeMPSDK,
 ):
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    subscription_id = await _make_pending_subscription(client, plan_dest, event, user_token_headers, fake_mp_sdk)
+    subscription_id = _make_pending_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     response = await client.patch(
@@ -139,10 +135,9 @@ async def test_activate_subscription_as_user_returns_403(
     plan_dest: Plan,
     plan_price_dest,
     user_token_headers: dict[str, str],
-    fake_mp_sdk: FakeMPSDK,
 ):
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    subscription_id = await _make_pending_subscription(client, plan_dest, event, user_token_headers, fake_mp_sdk)
+    subscription_id = _make_pending_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     response = await client.patch(
         f"/api/admin/subscriptions/{subscription_id}/activate",
@@ -153,21 +148,23 @@ async def test_activate_subscription_as_user_returns_403(
     assert response.status_code == 403
 
 
-async def _make_transfer_subscription(
-    client: AsyncClient, plan_dest: Plan, event: Event, headers: dict[str, str], monkeypatch
+def _make_transfer_subscription(
+    session: Session, *, organizer: User, plan_dest: Plan, plan_price_dest, event: Event
 ) -> str:
-    def fake_send(**kwargs):
-        return None
-
-    monkeypatch.setattr("app.routers.subscriptions.send_transfer_notification_to_admin", fake_send)
-
-    response = await client.post(
-        "/api/subscriptions/transfer",
-        json={"plan_id": str(plan_dest.id), "event_id": str(event.id)},
-        headers=headers,
+    # Fix post-producción (ver a_revisar.md): /transfer bloquea cualquier
+    # plan de EVENTO, así que este aviso pending_approval se crea directo
+    # en la DB en vez de pasar por ese endpoint.
+    subscription = make_subscription(
+        session,
+        user=organizer,
+        plan=plan_dest,
+        plan_price=plan_price_dest,
+        event_id=event.id,
+        status=SubscriptionStatus.pending_approval,
+        payment_method="transfer",
+        mp_payment_id=None,
     )
-    assert response.status_code == 201
-    return response.json()["id"]
+    return str(subscription.id)
 
 
 async def test_review_approve_activates_and_updates_only_that_event(
@@ -191,7 +188,7 @@ async def test_review_approve_activates_and_updates_only_that_event(
 
     event = _make_event(session, organizer=organizer, location=location, city=city, title="Evento a destacar")
     other_event = _make_event(session, organizer=organizer, location=location, city=city, title="Otro evento, sin plan")
-    subscription_id = await _make_transfer_subscription(client, plan_dest, event, user_token_headers, monkeypatch)
+    subscription_id = _make_transfer_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     response = await client.patch(
         f"/api/admin/subscriptions/{subscription_id}/review",
@@ -230,7 +227,7 @@ async def test_review_approve_already_reviewed_returns_409(
     monkeypatch.setattr("app.routers.admin.send_subscription_approved_email", _noop_email)
 
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    subscription_id = await _make_transfer_subscription(client, plan_dest, event, user_token_headers, monkeypatch)
+    subscription_id = _make_transfer_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     first = await client.patch(
         f"/api/admin/subscriptions/{subscription_id}/review",
@@ -262,7 +259,7 @@ async def test_review_reject_cancels_without_touching_events(
     monkeypatch.setattr("app.routers.admin.send_subscription_rejected_email", _noop_email)
 
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    subscription_id = await _make_transfer_subscription(client, plan_dest, event, user_token_headers, monkeypatch)
+    subscription_id = _make_transfer_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     response = await client.patch(
         f"/api/admin/subscriptions/{subscription_id}/review",
@@ -289,7 +286,7 @@ async def test_review_as_user_returns_403(
     monkeypatch,
 ):
     event = _make_event(session, organizer=organizer, location=location, city=city)
-    subscription_id = await _make_transfer_subscription(client, plan_dest, event, user_token_headers, monkeypatch)
+    subscription_id = _make_transfer_subscription(session, organizer=organizer, plan_dest=plan_dest, plan_price_dest=plan_price_dest, event=event)
 
     response = await client.patch(
         f"/api/admin/subscriptions/{subscription_id}/review",
