@@ -33,9 +33,17 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # `status::text = 'pending_payment'` (no comparar contra el enum
+    # directamente): 'pending_payment' se agregó al enum `subscriptionstatus`
+    # con ADD VALUE en la migración 7c3e9f1a2b40 (0030), y Postgres no permite
+    # usar un valor de enum agregado en la misma transacción en la que se
+    # agregó — `alembic/env.py` corre toda la cadena en una única transacción,
+    # así que una base nueva (CI) rompe acá. En producción no falla porque
+    # 7c3e9f1a2b40 ya está commiteada. `'cancelled'` en el SET es un valor
+    # original del enum (desde 0002), no hace falta castearlo.
     op.execute(
         "UPDATE subscriptions SET status = 'cancelled' "
-        "WHERE status = 'pending_payment' AND event_id IS NOT NULL"
+        "WHERE status::text = 'pending_payment' AND event_id IS NOT NULL"
     )
 
 
