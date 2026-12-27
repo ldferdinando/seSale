@@ -43,7 +43,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
     } catch {
       // El error ya queda en resetPassword.isError/error — se muestra más
       // abajo. Se atrapa acá para no dejar una promesa rechazada sin
-      // manejar (mismo patrón que EventPlanChooser.tsx).
+      // manejar (mismo patrón que PublishEventButton.tsx).
     }
   }
 

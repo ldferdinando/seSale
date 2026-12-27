@@ -54,11 +54,22 @@ const securityHeaders = [
 const apiUrl = new URL(process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000");
 const isLocalApi = ["localhost", "127.0.0.1", "[::1]"].includes(apiUrl.hostname);
 
+// Reducción de consumo de Image Optimization de Vercel: hostname EXACTO del
+// proyecto Supabase de este entorno (nunca el comodín *.supabase.co) — el
+// mismo valor que SUPABASE_URL del backend (apps/api), pero expuesto acá
+// como NEXT_PUBLIC_SUPABASE_URL porque este build (Vercel) no tiene acceso
+// a las env vars del backend (Railway). Si no está seteada, no se agrega el
+// pattern de Supabase: esas imágenes caen a `unoptimized` en vez de romper
+// el build (ver isOptimizableMediaUrl(), src/lib/media.ts, que tiene que
+// coincidir con este mismo hostname).
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
+
 function mediaRemotePatterns() {
-  const patterns = [
+  const patterns = [];
+  if (supabaseUrl) {
     // Supabase Storage — buckets públicos de flyers, banners y covers.
-    { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
-  ];
+    patterns.push({ protocol: "https", hostname: supabaseUrl.hostname, pathname: "/storage/v1/object/public/**" });
+  }
   // Fallback local del backend (development sin Supabase): /uploads/...
   patterns.push({
     protocol: apiUrl.protocol.replace(":", ""),
@@ -73,6 +84,16 @@ function mediaRemotePatterns() {
 const nextConfig = {
   images: {
     remotePatterns: mediaRemotePatterns(),
+    // P0-4 (PERFORMANCE_AUDIT.md) — reducir consumo de Image Optimization:
+    // cachear las variantes ya transformadas 31 días (los flyers/banners se
+    // reemplazan con un nombre de archivo nuevo, ver _versioned_object_name
+    // en core/storage.py, así que no hay riesgo de servir una versión vieja
+    // cacheada de más) y limitar los breakpoints generados a los que el
+    // layout realmente usa, en vez de los defaults de Next (8 deviceSizes +
+    // 5 imageSizes = hasta 13 variantes por imagen).
+    minimumCacheTTL: 2678400,
+    deviceSizes: [640, 828, 1080],
+    imageSizes: [128, 384],
     // Next 16 bloquea por defecto optimizar imágenes que resuelven a una IP
     // privada (SSRF). Solo se habilita si el backend es local (dev, o
     // `next start` local contra localhost:8000), porque ahí vive el

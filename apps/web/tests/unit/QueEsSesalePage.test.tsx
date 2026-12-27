@@ -78,7 +78,7 @@ describe("QueEsSesaleContent", () => {
     renderPage();
 
     expect(screen.getByText(/sin límite de cantidad y en diferentes categorías/).closest("p")).toHaveTextContent(
-      "Publicar es siempre gratis: podés subir todos los eventos o lugares reales que tengas, sin límite de cantidad y en diferentes categorías siempre que sean adecuadas, esto se verifica. Si además querés más visibilidad, existen planes pagos opcionales para destacarte.",
+      "Publicar es siempre gratis: podés subir todos los eventos o lugares reales que tengas, sin límite de cantidad y en diferentes categorías siempre que sean adecuadas, esto se verifica.",
     );
     expect(screen.getByText(/para delivery, clases/).closest("span")).toHaveTextContent(
       "seSALE no es para delivery, clases, servicios ni venta de productos. Solo eventos (culturales, infantiles, festivales y deportivos) y lugares donde salir.",

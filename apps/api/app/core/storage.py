@@ -450,6 +450,67 @@ def _delete_featured_banner_from_local_disk(location_id: UUID) -> None:
         pass
 
 
+def list_event_folder_files(event_id: UUID, local_root: Path | None = None) -> list[str]:
+    """Lista (sin borrar) los archivos de la carpeta `{event_id}/` del
+    storage de flyers. Usado por el dry-run de
+    `scripts/cleanup_expired_events.py` para mostrar qué borraría
+    `delete_event_folder` sin tocar nada."""
+    if _supabase_configured():
+        return _event_folder_files_from_supabase(event_id)
+    root = local_root if local_root is not None else _UPLOADS_DIR
+    return _event_folder_files_from_local_disk(event_id, root)
+
+
+def delete_event_folder(event_id: UUID, local_root: Path | None = None) -> list[str]:
+    """Borra la carpeta COMPLETA `{event_id}/` del storage de flyers —a
+    diferencia de `delete_flyer` (que borra un solo archivo), esto borra
+    todo lo que haya ahí (`flyer_url`, `flyer_pending_url` y cualquier
+    archivo viejo). Pensado para el borrado físico de un evento (ver
+    `scripts/cleanup_expired_events.py`), nunca para el flujo normal de la
+    app (que solo reemplaza/borra un flyer puntual).
+
+    Usa Supabase si está configurado (`settings`, igual que el resto del
+    módulo) o, si no, disco local — `local_root` permite apuntar a una
+    carpeta distinta de `_UPLOADS_DIR` (p. ej. una copia de prueba), sin
+    necesitar credenciales reales.
+
+    Devuelve la lista de paths borrados (para loguear/contar); vacía si la
+    carpeta no existía o no tenía archivos.
+    """
+    if _supabase_configured():
+        paths = _event_folder_files_from_supabase(event_id)
+        if paths:
+            from supabase import create_client  # import diferido — opcional en dev sin Supabase
+
+            client = create_client(settings.supabase_url, settings.supabase_service_key)
+            client.storage.from_(settings.supabase_storage_bucket).remove(paths)
+        return paths
+
+    root = local_root if local_root is not None else _UPLOADS_DIR
+    files = _event_folder_files_from_local_disk(event_id, root)
+    if files:
+        import shutil
+
+        shutil.rmtree(root / str(event_id))
+    return files
+
+
+def _event_folder_files_from_supabase(event_id: UUID) -> list[str]:
+    from supabase import create_client  # import diferido — opcional en dev sin Supabase
+
+    client = create_client(settings.supabase_url, settings.supabase_service_key)
+    bucket = client.storage.from_(settings.supabase_storage_bucket)
+    entries = bucket.list(str(event_id))
+    return [f"{event_id}/{entry['name']}" for entry in entries if entry.get("name")]
+
+
+def _event_folder_files_from_local_disk(event_id: UUID, root: Path) -> list[str]:
+    event_dir = root / str(event_id)
+    if not event_dir.exists():
+        return []
+    return [str(p.relative_to(root)) for p in event_dir.rglob("*") if p.is_file()]
+
+
 def delete_flyer(flyer_url: str, event_id: UUID) -> None:
     """Elimina el flyer existente del storage correspondiente (Supabase o
     disco local) — solo el archivo de `flyer_url`, nunca el resto de la

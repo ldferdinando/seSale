@@ -9,6 +9,10 @@ import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 
 interface LegalDocumentProps {
   title: string;
+  /** Fecha a mostrar como "Última actualización". Default: LEGAL_LAST_UPDATED
+   * (la de /privacidad) — /terminos pasa su propia fecha (TERMINOS_LAST_UPDATED)
+   * porque su contenido cambia en fechas distintas al de /privacidad. */
+  lastUpdated?: string;
   children: ReactNode;
 }
 
@@ -17,7 +21,7 @@ interface LegalDocumentProps {
  * "volver" y misma banda oscura con el logo que ¿Qué es seSALE?
  * (QueEsSesaleContent.tsx), en versión compacta.
  */
-export function LegalDocument({ title, children }: LegalDocumentProps) {
+export function LegalDocument({ title, lastUpdated = LEGAL_LAST_UPDATED, children }: LegalDocumentProps) {
   return (
     <main className="flex flex-col">
       <header className="flex items-center gap-3 border-b border-border px-4 py-3 text-ink-3">
@@ -32,7 +36,7 @@ export function LegalDocument({ title, children }: LegalDocumentProps) {
         <div className="mx-auto flex flex-col items-center gap-2">
           <Logo tone="light" />
           <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8f8f8f]">
-            Última actualización: {LEGAL_LAST_UPDATED}
+            Última actualización: {lastUpdated}
           </p>
         </div>
       </div>

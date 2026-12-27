@@ -22,10 +22,6 @@ export interface Plan {
   mercadopago_available: boolean;
 }
 
-export interface CheckoutResponse {
-  init_point: string;
-}
-
 /** Admin — fila del historial de precios de un plan (`plan_prices`). Las
  * fechas son días calendario (`YYYY-MM-DD`); `valid_until` null = vigente
  * sin fecha de cierre. */

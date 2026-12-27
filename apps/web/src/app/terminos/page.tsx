@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { LegalDocument, LegalSection } from "@/components/LegalDocument";
-import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
+import { LEGAL_CONTACT_EMAIL, TERMINOS_LAST_UPDATED } from "@/lib/legal";
 
 // Página pública exigida por Google para habilitar "Continuar con Google".
 // Contrastada con el comportamiento real del producto (ver a_revisar.md);
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function TerminosPage() {
   return (
-    <LegalDocument title="Términos de Servicio">
+    <LegalDocument title="Términos de Servicio" lastUpdated={TERMINOS_LAST_UPDATED}>
       <LegalSection title="1. Qué es seSALE">
         <p>
           Una agenda cultural colaborativa para descubrir y publicar eventos, y encontrar lugares (gastronomía,
@@ -24,8 +24,9 @@ export default function TerminosPage() {
 
       <LegalSection title="2. Uso del servicio">
         <p>
-          Navegar la agenda es gratuito y no requiere cuenta. Para publicar eventos necesitás una cuenta. Todos los
-          eventos pasan por una revisión de nuestro equipo antes de aparecer en la agenda.
+          Navegar la agenda es gratuito y no requiere cuenta. Para publicar eventos necesitás una cuenta. Publicar un
+          evento es siempre gratis y se publica de inmediato, sin revisión previa. Si subís un flyer, pasa por una
+          revisión rápida de nuestro equipo antes de mostrarse.
         </p>
       </LegalSection>
 
@@ -46,16 +47,7 @@ export default function TerminosPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="5. Planes pagos">
-        <p>
-          Publicar un evento con el plan gratis siempre es gratis. Los planes Destacado y Destacado Plus son
-          opcionales y otorgan mayor visibilidad al evento según lo descripto en cada plan al momento de
-          contratarlo. Se pagan por transferencia bancaria o, cuando está disponible, con MercadoPago. Los pagos por
-          transferencia se confirman manualmente por nuestro equipo tras recibir el aviso de transferencia.
-        </p>
-      </LegalSection>
-
-      <LegalSection title="6. Responsabilidad">
+      <LegalSection title="5. Responsabilidad">
         <p>
           seSALE es una plataforma de difusión. No somos organizadores de los eventos publicados ni garantizamos su
           realización, su calidad ni la veracidad de los datos cargados por terceros. La relación entre el público y
@@ -63,18 +55,18 @@ export default function TerminosPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="7. Cuentas suspendidas">
+      <LegalSection title="6. Cuentas suspendidas">
         <p>
           Podemos suspender o eliminar cuentas que publiquen contenido falso o fraudulento, o que violen estos
           términos.
         </p>
       </LegalSection>
 
-      <LegalSection title="8. Modificaciones">
+      <LegalSection title="7. Modificaciones">
         <p>Podemos modificar estos términos; la fecha de arriba refleja la versión vigente.</p>
       </LegalSection>
 
-      <LegalSection title="9. Contacto">
+      <LegalSection title="8. Contacto">
         <p>
           <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className="font-semibold text-primary">
             {LEGAL_CONTACT_EMAIL}

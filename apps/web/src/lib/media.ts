@@ -1,4 +1,7 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const SUPABASE_HOSTNAME = process.env.NEXT_PUBLIC_SUPABASE_URL
+  ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname
+  : null;
 
 /**
  * Resuelve una URL de media que puede venir absoluta (Supabase Storage en
@@ -20,7 +23,8 @@ export function resolveMediaUrl(url: string | null | undefined): string | null {
 /**
  * P0-4 (PERFORMANCE_AUDIT.md) — indica si una URL de media puede pasar por
  * el optimizador de `next/image`. Tiene que coincidir con `images.remotePatterns`
- * de next.config.js: Supabase Storage (`*.supabase.co/storage/v1/object/public/`)
+ * de next.config.js: Supabase Storage (hostname EXACTO de
+ * `NEXT_PUBLIC_SUPABASE_URL` + `/storage/v1/object/public/`, sin comodín)
  * y el fallback local del backend (`{NEXT_PUBLIC_API_URL}/uploads/`).
  *
  * Todo lo demás se renderiza con `unoptimized` (la imagen se pide tal cual,
@@ -38,7 +42,7 @@ export function isOptimizableMediaUrl(url: string | null | undefined): boolean {
     return false;
   }
   if (/\.gif$/i.test(parsed.pathname)) return false;
-  if (parsed.protocol === "https:" && parsed.hostname.endsWith(".supabase.co")) {
+  if (SUPABASE_HOSTNAME && parsed.protocol === "https:" && parsed.hostname === SUPABASE_HOSTNAME) {
     return parsed.pathname.startsWith("/storage/v1/object/public/");
   }
   try {

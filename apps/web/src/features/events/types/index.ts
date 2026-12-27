@@ -184,9 +184,9 @@ export interface EventCreateInput {
   /** Solo tiene efecto si quien publica es admin: crea el evento en nombre de este organizador. */
   organizer_id?: string;
   /**
-   * Etapa 9b: elegido en el resumen (EventPlanChooser), no en el
-   * formulario. El backend siempre fuerza "gratis" si no hay pago
-   * confirmado — ver create_event/a_revisar.md.
+   * El backend siempre lo fuerza a "gratis" (ver create_event) — ya no hay
+   * planes pagos de evento para elegir. PublishEventButton (resumen del
+   * alta) siempre manda "gratis" acá.
    */
   plan?: EventPlan;
 }

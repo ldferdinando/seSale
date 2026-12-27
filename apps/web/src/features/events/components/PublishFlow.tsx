@@ -14,16 +14,15 @@ type Step = { name: "form"; payload?: EventCreateInput } | { name: "resumen"; pa
 
 interface PublishFlowProps {
   /** Feature "Duplicar evento": id del evento original a precargar. El
-   * alta sigue siendo una normal (misma validación, mismo paso de plan) —
-   * solo cambia qué endpoint se llama al publicar (ver EventPlanChooser). */
+   * alta sigue siendo una normal (misma validación) — solo cambia qué
+   * endpoint se llama al publicar (ver PublishEventButton). */
   duplicateFromEventId?: string;
 }
 
 /**
- * Orquesta el alta de un evento: formulario → resumen → elegir visibilidad
- * → publicar (Etapa 9b). El plan (gratis/dest/pro) se elige en el resumen
- * (EventPlanChooser), no en este formulario — este solo junta los datos del
- * evento.
+ * Orquesta el alta de un evento: formulario → resumen → publicar. Ya no hay
+ * planes pagos de evento que elegir — PublishEventButton (resumen) siempre
+ * publica gratis y de inmediato.
  */
 export function PublishFlow({ duplicateFromEventId }: PublishFlowProps) {
   const router = useRouter();

@@ -181,7 +181,7 @@ export function QueEsSesaleContent() {
             <DifItem
               icon={Coins}
               title="Publicar es gratis"
-              description="Cualquier persona puede publicar su evento sin pagar nada. Los planes pagos son para quienes quieren más visibilidad."
+              description="Cualquier persona puede publicar su evento sin pagar nada, sin límite de cantidad."
             />
             <DifItem
               icon={LockOpen}
@@ -288,8 +288,7 @@ export function QueEsSesaleContent() {
           <p className="-mt-2 text-xs leading-relaxed text-ink-3">
             Publicar es <strong className="text-ink-1">siempre gratis</strong>: podés subir todos los eventos o
             lugares reales que tengas, sin límite de cantidad y en diferentes categorías siempre que sean adecuadas,
-            esto se verifica. Si además querés más visibilidad, existen planes pagos{" "}
-            <strong className="text-ink-1">opcionales</strong> para destacarte.
+            esto se verifica.
           </p>
           <Step
             icon={UserPlus}
@@ -309,15 +308,15 @@ export function QueEsSesaleContent() {
             icon={Eye}
             iconClassName="bg-brand-amber/15 text-brand-amber"
             step="Paso 3"
-            title="Se revisa y aparece"
-            description="Revisión rápida. Cuentas verificadas con historial limpio se aprueban automáticamente."
+            title="Se publica al instante"
+            description="Sin esperar aprobación. Si subís un flyer, pasa por una revisión rápida antes de mostrarse."
           />
           <Step
             icon={Rocket}
             iconClassName="bg-brand-green/15 text-brand-green"
             step="Paso 4"
             title="Tu evento llega a toda la ciudad"
-            description="En la grilla, el mapa y los filtros. Mejorás visibilidad con planes pagos cuando quieras."
+            description="En la grilla, el mapa y los filtros."
           />
         </div>
 

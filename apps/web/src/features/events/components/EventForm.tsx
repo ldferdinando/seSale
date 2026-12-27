@@ -354,9 +354,8 @@ export function EventForm({
       return;
     }
 
-    // El evento todavía no se publica acá — el resumen (EventPlanChooser)
-    // es donde el organizador elige la visibilidad y recién ahí se llama a
-    // POST /api/events (Etapa 9b).
+    // El evento todavía no se publica acá — el resumen (EventSummaryView /
+    // PublishEventButton) es donde recién se llama a POST /api/events.
     onContinue?.(payload);
   }
 

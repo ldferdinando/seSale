@@ -12,7 +12,7 @@ import RegistroPage from "@/app/registro/page";
 import TerminosPage from "@/app/terminos/page";
 import { LegalLinks } from "@/components/LegalLinks";
 import { ThemeProvider } from "@/features/theme/context/ThemeContext";
-import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED } from "@/lib/legal";
+import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED, TERMINOS_LAST_UPDATED } from "@/lib/legal";
 
 function renderWithProviders(ui: ReactElement) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -52,18 +52,26 @@ describe("PrivacidadPage", () => {
 });
 
 describe("TerminosPage", () => {
-  it("renderiza título, fecha y secciones", () => {
+  it("renderiza título, fecha (propia, distinta a la de /privacidad) y secciones", () => {
     renderWithProviders(<TerminosPage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Términos de Servicio" })).toBeInTheDocument();
-    expect(screen.getByText(`Última actualización: ${LEGAL_LAST_UPDATED}`)).toBeInTheDocument();
-    for (const heading of ["1. Qué es seSALE", "4. Contenido permitido", "5. Planes pagos", "9. Contacto"]) {
+    expect(screen.getByText(`Última actualización: ${TERMINOS_LAST_UPDATED}`)).toBeInTheDocument();
+    for (const heading of ["1. Qué es seSALE", "4. Contenido permitido", "5. Responsabilidad", "8. Contacto"]) {
       expect(screen.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
     }
     expect(screen.getByRole("link", { name: LEGAL_CONTACT_EMAIL })).toHaveAttribute(
       "href",
       `mailto:${LEGAL_CONTACT_EMAIL}`,
     );
+  });
+
+  it("ya no ofrece planes pagos y aclara que se publica sin revisión previa", () => {
+    renderWithProviders(<TerminosPage />);
+
+    expect(screen.queryByRole("heading", { level: 2, name: /Planes pagos/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Destacado Plus/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/se publica de inmediato, sin revisión previa/i)).toBeInTheDocument();
   });
 });
 
