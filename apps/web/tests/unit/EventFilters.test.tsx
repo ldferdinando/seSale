@@ -121,28 +121,31 @@ describe("EventFilters", () => {
   it("does not show 'Limpiar filtros' with no active filter", () => {
     render(<EventFilters filters={{}} onChange={vi.fn()} />);
 
-    expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Limpiar filtros/ })).not.toBeInTheDocument();
   });
 
-  it("shows 'Limpiar filtros' with only the category filter active", () => {
+  it("shows 'Limpiar filtros' with only the category filter active, and the count is 1", () => {
     render(<EventFilters filters={{ category: "musica" }} onChange={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Limpiar filtros (1)" })).toBeInTheDocument();
   });
 
   it("shows 'Limpiar filtros' with only the moment filter active", () => {
     render(<EventFilters filters={{ moment: "nocturno" }} onChange={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Limpiar filtros (1)" })).toBeInTheDocument();
   });
 
   it("shows 'Limpiar filtros' with only the date filter active", () => {
     render(<EventFilters filters={{ dateFrom: "2026-03-01", dateTo: "2026-03-01" }} onChange={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Limpiar filtros (1)" })).toBeInTheDocument();
   });
 
-  it("shows 'Limpiar filtros' with more than one active filter and resets category, date, moment and ticketType", () => {
+  // Etapa "Listado compacto + limpiar filtros": el texto del botón muestra
+  // la cantidad de filtros activos — dateFrom/dateTo cuentan como un solo
+  // filtro (countActiveFilters), así que con los 4 activos el total es 4.
+  it("shows 'Limpiar filtros (4)' with every filter active, and resets category, date, moment and ticketType", () => {
     const onChange = vi.fn();
     render(
       <EventFilters
@@ -151,7 +154,8 @@ describe("EventFilters", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+    const clearButton = screen.getByRole("button", { name: "Limpiar filtros (4)" });
+    fireEvent.click(clearButton);
 
     expect(onChange).toHaveBeenCalledWith({
       category: undefined,
@@ -192,7 +196,20 @@ describe("EventFilters", () => {
   it("counts ticketType as an active filter for 'Limpiar filtros'", () => {
     render(<EventFilters filters={{ category: "musica", ticketType: "gratis" }} onChange={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Limpiar filtros (2)" })).toBeInTheDocument();
+  });
+
+  // Etapa "Listado compacto + limpiar filtros": botón con área táctil mínima
+  // (40px) y contraste AA en los dos temas (border-primary/text-primary
+  // sobre bg-card, no más bg-surface-5/text-white).
+  it("gives 'Limpiar filtros' a 40px-tall touch target and primary-colored outline", () => {
+    render(<EventFilters filters={{ category: "musica" }} onChange={vi.fn()} />);
+
+    const clearButton = screen.getByRole("button", { name: "Limpiar filtros (1)" });
+    expect(clearButton.className).toContain("min-h-10");
+    expect(clearButton.className).toContain("border-primary");
+    expect(clearButton.className).toContain("text-primary");
+    expect(clearButton.className).not.toContain("bg-surface-5");
   });
 
   // Etapa 11b — Parte 3c: DateFilter guardaba el preset activo ("Este finde",

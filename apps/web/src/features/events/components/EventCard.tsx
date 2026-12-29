@@ -1,6 +1,6 @@
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import { Clock, Crown, Image as ImageIcon, MapPin, Star } from "lucide-react";
+import { Clock, Crown, MapPin, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -49,12 +49,10 @@ export function CategoryBadges({ categories }: { categories: string[] }) {
 }
 
 /**
- * Badge de plan (texto "Destacado"/"Destacado Plus").
- * Etapa 10b-1: seSALE.html elimina esta etiqueta de texto en las cards
- * públicas — el nivel de plan ahora se distingue solo por fondo/borde/
- * miniatura (ver `planCardClasses` más abajo). Se mantiene el componente
- * porque lo siguen usando `AdminFeaturedPanel.tsx`/`AdminEventsPanel.tsx`
- * (listados internos de admin, fuera del alcance de esta etapa).
+ * Badge de plan (texto "Destacado"/"Destacado Plus"). Ya no lo usa
+ * `EventCard` (ver nota de la miniatura, Etapa "Listado compacto") — se
+ * mantiene porque lo sigue usando `AdminFeaturedPanel.tsx` (listado interno
+ * de admin, fuera del alcance de esa etapa).
  */
 export function PlanBadge({ plan }: { plan: Event["plan"] }) {
   if (plan === "pro") {
@@ -80,17 +78,24 @@ interface EventCardProps {
   event: Event;
 }
 
+// Ancho fijo de la miniatura, en proporción 4:5 (igual que el flyer completo
+// de EventDetailView) — 64px de ancho × 80px de alto. Mismo tamaño para
+// todos los eventos, tengan o no flyer, así las filas quedan alineadas.
+// `sizes` le pide a next/image esta variante chica (coincide con
+// `imageSizes: [128, 384]` de next.config.js: 128 para 1x, 384 para 2x),
+// nunca la de 1080 que usa EventDetailView para el flyer completo.
+const THUMBNAIL_WIDTH_PX = 64;
+
 export function EventCard({ event }: EventCardProps) {
   const eventDate = parseISO(event.date);
   const category = event.categories[0];
   const { categories } = useCategoryCatalog();
   const style = CATEGORY_STYLES[category] ?? DEFAULT_CATEGORY_STYLE;
   const categoryLabel = categories.find((c) => c.key === category)?.name ?? category;
-  // Etapa "publicación libre": la card de imagen completa (antes exclusiva
-  // del plan Destacado Plus) ya no depende del plan — cualquier evento con
-  // flyer aprobado la usa (ver a_revisar.md). `event.flyer_url` nunca es un
-  // flyer sin aprobar (lo filtra el backend).
-  const hasFlyer = Boolean(event.flyer_url);
+  const CategoryIcon = style.icon;
+  // Etapa "publicación libre": `event.flyer_url` nunca es un flyer sin
+  // aprobar (lo filtra el backend).
+  const flyerUrl = event.flyer_url ? resolveMediaUrl(event.flyer_url) : null;
 
   // Etapa 10c: rango completo (fin en otro día que el inicio, ej. fiestas
   // 22:00→03:00) — formatEventDateRange ya devuelve el sufijo " +1" como
@@ -108,101 +113,18 @@ export function EventCard({ event }: EventCardProps) {
     </span>
   );
 
-  // Etapa "Diseño v3" (.evi-plus en seSALE_v3.html, antes exclusiva del
-  // plan Destacado Plus) — card de imagen completa (el flyer de fondo,
-  // 4:5) con los datos del evento solapados en un panel translúcido
-  // abajo, en vez de la fila plana que usan los eventos sin flyer.
-  if (hasFlyer) {
-    const flyerUrl = resolveMediaUrl(event.flyer_url);
-    return (
-      <Link href={`/eventos/${event.id}`} data-testid="event-card-link">
-        <Card
-          data-testid="event-card"
-          className={cn(
-            "relative aspect-[1080/1350] overflow-hidden rounded-2xl border-2 border-brand-pink p-0 transition-colors",
-            !event.is_active && "opacity-50",
-          )}
-        >
-          <CardContent className="relative h-full w-full p-0">
-            {flyerUrl ? (
-              // P0-4 — next/image (lazy por defecto: las cards Plus suelen
-              // quedar debajo del fold). El contenedor ya tiene aspect 4:5
-              // fijo, así que `fill` no genera layout shift. `sizes` sigue el
-              // ancho de la columna (container max-w-2xl = 672px).
-              <Image
-                src={flyerUrl}
-                alt=""
-                fill
-                sizes="(max-width: 672px) 100vw, 672px"
-                unoptimized={!isOptimizableMediaUrl(flyerUrl)}
-                className="object-cover"
-              />
-            ) : (
-              <div className="sesale-evi-plus-bg absolute inset-0 flex items-center justify-center">
-                <ImageIcon className="h-12 w-12 text-ink-5" aria-hidden />
-              </div>
-            )}
-            <div className="sesale-plus-scrim absolute inset-0" aria-hidden />
-            <div className="sesale-plus-panel absolute inset-x-2.5 bottom-2.5 flex items-start gap-3.5 rounded-xl p-3.5">
-              <div className="flex min-w-[40px] flex-col items-center text-center">
-                <span className="text-[26px] font-extrabold leading-none tracking-tight text-white">
-                  {format(eventDate, "d")}
-                </span>
-                <span className="mt-1 text-xs font-extrabold uppercase tracking-wider text-[#ff5c9b]">
-                  {format(eventDate, "MMM", { locale: es })}
-                </span>
-              </div>
-
-              <div className="min-w-0 flex-1">
-                {categoryLabel && (
-                  <p
-                    className="truncate text-xs font-extrabold uppercase tracking-[0.6px]"
-                    style={{ color: style.color }}
-                  >
-                    {categoryLabel}
-                  </p>
-                )}
-                <p
-                  className="flex min-w-0 items-center gap-1.5 truncate text-[17px] font-extrabold text-white"
-                  style={{ textShadow: "0 2px 10px rgba(0,0,0,.6)" }}
-                >
-                  <span className="truncate">{event.title}</span>
-                  {inactiveBadge}
-                </p>
-                <p className="mt-1 flex items-center gap-2 truncate text-sm text-[#e8e8e8]">
-                  <span
-                    data-testid="event-card-hour"
-                    className="flex flex-shrink-0 items-center gap-1 font-bold text-[#ff6fa5]"
-                  >
-                    <Clock className="h-3 w-3" aria-hidden />
-                    {dateRangeMain}
-                    {showsNextDaySuffix && <span className="text-[10px] font-normal opacity-80"> +1</span>}
-                    {" hs"}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-1 truncate">
-                    <MapPin className="h-3 w-3 flex-shrink-0 text-[#ff6fa5]" aria-hidden />
-                    <span className="truncate">{eventPlaceLabel(event)}</span>
-                  </span>
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </Link>
-    );
-  }
-
   return (
     <Link
       href={`/eventos/${event.id}`}
       data-testid="event-card-link"
-      // Fila plana con separador entre eventos (.evi border-bottom /
-      // :last-child sin borde en seSALE.html) — Etapa "publicación libre"
-      // la aplica a todos los eventos sin flyer, ya no solo a "gratis".
-      // Va en el <Link> y no en la Card porque el Link es el hijo directo
-      // de la lista (así `last:` aplica) y la Card tiene rounded-xl
-      // (curvaría las puntas del borde).
-      className="block border-b border-eviSep last:border-b-0"
+      // Fila compacta con separador entre eventos (.evi border-bottom en
+      // seSALE.html), sin borde en el último (:last-child) — Etapa "Listado
+      // compacto": una sola variante de fila para todos los eventos, tengan
+      // o no flyer. Va en el <Link> y no en la Card porque el Link es el
+      // hijo directo de la lista (así `last:` aplica) y la Card tiene
+      // rounded-xl (curvaría las puntas del borde). El foco de teclado va acá
+      // también, porque toda la fila es un único control clickeable.
+      className="block rounded-xl border-b border-eviSep last:border-b-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <Card
         data-testid="event-card"
@@ -215,6 +137,39 @@ export function EventCard({ event }: EventCardProps) {
         )}
       >
         <CardContent className="flex items-start gap-3.5 p-3">
+          <div
+            data-testid="event-card-thumbnail"
+            className="relative aspect-[4/5] w-16 flex-shrink-0 overflow-hidden rounded-lg bg-surface-3"
+          >
+            {flyerUrl ? (
+              // P0-4 — next/image, lazy por defecto (ninguna miniatura se
+              // marca `priority`: ni siquiera las primeras visibles piden la
+              // variante grande). `sizes` fija el ancho real de la miniatura
+              // (THUMBNAIL_WIDTH_PX), no el de la columna completa, para que
+              // el navegador pida 128w (1x) o 384w (2x) en vez de la de
+              // 1080w que usa el flyer completo de la ficha.
+              <Image
+                src={flyerUrl}
+                alt={event.title}
+                fill
+                sizes={`${THUMBNAIL_WIDTH_PX}px`}
+                unoptimized={!isOptimizableMediaUrl(flyerUrl)}
+                className="object-cover"
+              />
+            ) : (
+              // Sin flyer: placeholder del mismo tamaño, con el color e
+              // ícono de la categoría del evento (CATEGORY_STYLES) — así
+              // todas las filas quedan alineadas igual.
+              <div
+                data-testid="event-card-thumbnail-placeholder"
+                className="flex h-full w-full items-center justify-center"
+                style={{ backgroundColor: `${style.color}26` }}
+              >
+                <CategoryIcon className="h-6 w-6" style={{ color: style.color }} aria-hidden />
+              </div>
+            )}
+          </div>
+
           <div className="flex min-w-[40px] flex-col items-center text-center">
             <span className="text-lg font-extrabold leading-none tracking-tight text-primary">
               {format(eventDate, "d")}
@@ -234,7 +189,7 @@ export function EventCard({ event }: EventCardProps) {
               </p>
             )}
             <p className="flex min-w-0 items-start gap-1.5 text-base font-bold text-foreground">
-              <span className="min-w-0 flex-1 leading-snug">{event.title}</span>
+              <span className="line-clamp-2 min-w-0 flex-1 leading-snug">{event.title}</span>
               {inactiveBadge}
             </p>
             <p className="mt-1 flex items-center gap-2 truncate text-sm text-ink-4">
@@ -244,7 +199,10 @@ export function EventCard({ event }: EventCardProps) {
                   padre, sin distinguirse del nombre del lugar). Los datos ya
                   vienen estructurados en el modelo (`event.date`/`time`/
                   `location.name`, ver EventLocation en types/index.ts) —
-                  sin parseo de string combinado tipo `rLugLinea`. */}
+                  sin parseo de string combinado tipo `rLugLinea`.
+                  Lugar reservado para un badge corto (ej. "En curso") junto
+                  a la hora — por ahora no se muestra ninguno, ver
+                  a_revisar.md ("Listado compacto"). */}
               <span
                 data-testid="event-card-hour"
                 className="flex flex-shrink-0 items-center gap-1 font-bold text-primary"
