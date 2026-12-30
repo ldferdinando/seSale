@@ -27,6 +27,9 @@ interface PublishFlowProps {
 export function PublishFlow({ duplicateFromEventId }: PublishFlowProps) {
   const router = useRouter();
   const [step, setStep] = useState<Step>({ name: "form" });
+  // El File no entra en el payload: vive acá para sobrevivir al cambio de
+  // paso (EventForm se desmonta al mostrar el resumen).
+  const [flyer, setFlyer] = useState<File | null>(null);
   const { data: sourceEvent, isLoading: isLoadingSource } = useEvent(duplicateFromEventId ?? "", {
     enabled: Boolean(duplicateFromEventId),
   });
@@ -44,9 +47,12 @@ export function PublishFlow({ duplicateFromEventId }: PublishFlowProps) {
     return (
       <EventSummaryView
         payload={step.payload}
+        flyer={flyer}
         duplicateFromEventId={duplicateFromEventId}
         onBack={() => setStep({ name: "form", payload: step.payload })}
-        onPublished={() => router.push("/mis-eventos?published=1")}
+        onPublished={(_event, { flyerPending }) =>
+          router.push(`/mis-eventos?published=1${flyerPending ? "&flyer=pending" : ""}`)
+        }
       />
     );
   }
@@ -59,6 +65,9 @@ export function PublishFlow({ duplicateFromEventId }: PublishFlowProps) {
       mode="create"
       initialValues={step.payload ? payloadToFormValues(step.payload) : duplicateInitialValues}
       hideOrganizerPicker={Boolean(duplicateFromEventId)}
+      initialOrganizerId={step.payload?.organizer_id}
+      flyer={flyer}
+      onFlyerChange={setFlyer}
       onContinue={(payload) => setStep({ name: "resumen", payload })}
     />
   );

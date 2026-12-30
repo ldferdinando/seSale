@@ -36,6 +36,9 @@
     --FB: #1c0e17;
     --lime: #d4d94a;
     --label-icon: var(--lime);
+    /* Rosa para TEXTO sobre superficies del tema. En oscuro es la marca tal
+       cual; en claro se oscurece (abajo) para llegar a contraste 4,5:1. */
+    --pink-text: #f2357b;
     --surround: #050505;
     --s0: #0d0d0d;
     --s1: #111111;
@@ -73,6 +76,7 @@
   body[data-theme="light"] {
     --FB: #fdeaf1;
     --label-icon: #f2357b;
+    --pink-text: #c41f5e;
     --surround: #e6e1d6;
     --s0: #faf8f5;
     --s1: #ffffff;

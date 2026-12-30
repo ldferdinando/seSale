@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useRef, useState } from "react";
 
+import { ImageDropZone } from "@/components/ImageDropZone";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/features/admin/components/ConfirmDialog";
 import { deleteEventFlyer, uploadEventFlyer } from "@/features/events/services/events-api";
@@ -14,11 +15,8 @@ import {
   uploadGastroFeaturedBanner,
 } from "@/features/gastro/services/gastro-api";
 import { ApiError } from "@/lib/api-client";
+import { ACCEPTED_IMAGE_EXTENSIONS, validateImageFile } from "@/lib/image-file";
 import { isOptimizableMediaUrl, resolveMediaUrl } from "@/lib/media";
-
-const ACCEPTED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
-const ACCEPTED_EXTENSIONS = ".jpg,.jpeg,.png,.webp";
-const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
 export type MediaUploadType = "flyer" | "cover" | "featured-banner";
 
@@ -128,16 +126,6 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  function validateFile(file: File): string | null {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      return "Formato no permitido. Subí un archivo JPG, PNG o WEBP.";
-    }
-    if (file.size > MAX_SIZE_BYTES) {
-      return "El archivo supera el tamaño máximo permitido (5MB).";
-    }
-    return null;
-  }
-
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -145,7 +133,7 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
     setSuccessMessage(null);
     setUploadError(null);
 
-    const error = validateFile(file);
+    const error = validateImageFile(file);
     if (error) {
       setValidationError(error);
       setSelectedFile(null);
@@ -214,7 +202,7 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
       <input
         ref={inputRef}
         type="file"
-        accept={ACCEPTED_EXTENSIONS}
+        accept={ACCEPTED_IMAGE_EXTENSIONS}
         className="hidden"
         onChange={handleFileChange}
         data-testid="media-file-input"
@@ -260,15 +248,7 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
       )}
 
       {!showExisting && !previewUrl && (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          data-testid="media-drop-zone"
-          className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-surface-4 bg-surface-2 px-4 py-8 text-center text-ink-3 transition-colors hover:border-primary/60 hover:text-foreground"
-        >
-          <Upload className="h-6 w-6 text-primary" aria-hidden />
-          <span className="text-xs font-bold">{config.dropZoneLabel}</span>
-        </button>
+        <ImageDropZone label={config.dropZoneLabel} onClick={() => inputRef.current?.click()} />
       )}
 
       {previewUrl && (

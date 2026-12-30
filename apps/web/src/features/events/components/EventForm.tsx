@@ -41,6 +41,7 @@ import { useCities } from "@/features/auth/hooks/useCities";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { CategoryMultiSelect } from "@/features/events/components/CategoryMultiSelect";
 import { EventLocationField } from "@/features/events/components/EventLocationField";
+import { FlyerPicker } from "@/features/events/components/FlyerPicker";
 import { OrganizerPicker } from "@/features/events/components/OrganizerPicker";
 import { TimePicker } from "@/features/events/components/TimePicker";
 import { useUpdateEvent } from "@/features/events/hooks/useUpdateEvent";
@@ -167,6 +168,14 @@ interface EventFormProps {
    * que el selector de organizador no tiene efecto — se oculta para no
    * confundir a quien lo use pensando que puede cambiarlo. */
   hideOrganizerPicker?: boolean;
+  /** Modo create: organizador ya elegido por el admin, para conservarlo al
+   * volver del resumen. */
+  initialOrganizerId?: string;
+  /** Modo create: flyer elegido. El archivo lo guarda PublishFlow, así
+   * sobrevive al ir y volver del resumen. Sin `onFlyerChange` no se muestra
+   * el campo (la edición usa FlyerUpload, que sube directo). */
+  flyer?: File | null;
+  onFlyerChange?: (file: File | null) => void;
 }
 
 export function EventForm({
@@ -177,13 +186,17 @@ export function EventForm({
   onContinue,
   disabledReason,
   hideOrganizerPicker,
+  initialOrganizerId,
+  flyer = null,
+  onFlyerChange,
 }: EventFormProps) {
   const updateEvent = useUpdateEvent(eventId ?? "");
   const { data: currentUser } = useCurrentUser();
   const { data: cities } = useCities();
   const { activeCity } = useActiveCity();
 
-  const [organizerId, setOrganizerId] = useState<string | undefined>(undefined);
+  const [organizerId, setOrganizerId] = useState<string | undefined>(initialOrganizerId);
+  const [isPreparingFlyer, setIsPreparingFlyer] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [showEndCalendar, setShowEndCalendar] = useState(false);
   const [acquisition, setAcquisition] = useState({
@@ -561,6 +574,15 @@ export function EventForm({
         <FieldError message={errors.info_url?.message} />
       </div>
 
+      {mode === "create" && onFlyerChange && (
+        <FlyerPicker
+          file={flyer}
+          onChange={onFlyerChange}
+          onProcessingChange={setIsPreparingFlyer}
+          showModerationNote={currentUser?.role !== "admin"}
+        />
+      )}
+
       <div className="flex flex-col gap-1">
         <FieldLabel icon={Ticket} required>
           Tipo de entrada
@@ -722,10 +744,16 @@ export function EventForm({
 
       <Button
         type="submit"
-        disabled={isSubmitting || Boolean(disabledReason)}
+        disabled={isSubmitting || isPreparingFlyer || Boolean(disabledReason)}
         className="h-12 w-full rounded-xl text-base"
       >
-        {isSubmitting ? "Guardando..." : mode === "edit" ? "Guardar cambios" : "Continuar"}
+        {isPreparingFlyer
+          ? "Preparando flyer..."
+          : isSubmitting
+            ? "Guardando..."
+            : mode === "edit"
+              ? "Guardar cambios"
+              : "Continuar"}
         <ArrowRight className="h-4 w-4" aria-hidden />
       </Button>
       </fieldset>

@@ -136,14 +136,14 @@ export function EventFilters({ filters, onChange, categorySlot }: EventFiltersPr
         // Etapa "Listado compacto + limpiar filtros": antes era
         // `bg-surface-5 text-white` — en tema claro `--s5` es casi blanco,
         // así que el texto blanco quedaba prácticamente invisible (falla
-        // WCAG AA). Ahora usa `border-primary`/`text-primary` (rosa, fijo
-        // en los dos temas) sobre `bg-card`, que sí cambia de valor por
-        // tema: contraste ≥ 4.5:1 en los dos modos. `min-h-10` (40px) para
-        // el área táctil mínima.
+        // WCAG AA). El texto usa `brand-pinkText` sobre `bg-card`: en tema
+        // claro es un rosa más oscuro (el de marca daba 3,3:1), así que
+        // llega a 4,5:1 en los dos modos. `min-h-10` (40px) para el área
+        // táctil mínima.
         <button
           type="button"
           onClick={clearAllFilters}
-          className="flex w-fit min-h-10 items-center gap-1.5 rounded-full border-2 border-primary bg-card px-4 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+          className="flex w-fit min-h-10 items-center gap-1.5 rounded-full border-2 border-primary bg-card px-4 text-xs font-bold text-brand-pinkText transition-colors hover:bg-brand-pinkText hover:text-primary-foreground"
         >
           <X className="h-3.5 w-3.5" aria-hidden />
           Limpiar filtros ({countActiveFilters(filters)})

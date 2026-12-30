@@ -32,7 +32,9 @@ export function payloadToFormValues(payload: EventCreateInput): Partial<EventFor
     price_at_door: payload.price_at_door != null ? String(payload.price_at_door) : "",
     price_advance: payload.price_advance != null ? String(payload.price_advance) : "",
     available_on_site: payload.available_on_site ?? false,
+    contact_whatsapp: payload.contact_whatsapp ?? "",
     contact_instagram: payload.contact_instagram ?? "",
+    contact_facebook: payload.contact_facebook ?? "",
     contact_web: payload.contact_web ?? "",
     contact_email: payload.contact_email ?? "",
     info_url: payload.info_url ?? "",
@@ -51,8 +53,7 @@ export function payloadToFormValues(payload: EventCreateInput): Partial<EventFor
  *   seguir el flujo de alta sin elegir una fecha nueva — evita publicar sin
  *   querer una instancia nueva con la misma fecha que la que se duplicó.
  * - No se precarga ningún flyer: la copia nace sin flyer (no se duplica el
- *   archivo de Storage), el organizador sube uno nuevo si el plan que
- *   elija para esta instancia lo permite.
+ *   archivo de Storage); se puede elegir uno nuevo en el mismo formulario.
  */
 export function duplicateEventToFormValues(event: Event): Partial<EventFormValues> {
   return {

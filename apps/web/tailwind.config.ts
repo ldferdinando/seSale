@@ -49,6 +49,8 @@ const config: Config = {
         brand: {
           pink: "#F2357B",
           pinkDark: "#c41f5e",
+          // Texto rosa legible en los dos temas (--pink-text, globals.css).
+          pinkText: "var(--pink-text)",
           pinkBg: "var(--FB)",
           green: "#1D9E75",
           whatsapp: "#25D366",

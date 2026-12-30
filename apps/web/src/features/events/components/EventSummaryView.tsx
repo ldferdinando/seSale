@@ -16,10 +16,16 @@ import {
   Ticket,
   type LucideIcon,
 } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { PublishEventButton } from "@/features/events/components/PublishEventButton";
+import { LocalFlyerPreview } from "@/features/events/components/LocalFlyerPreview";
+import {
+  PublishEventButton,
+  type PublishResult,
+  type PublishState,
+} from "@/features/events/components/PublishEventButton";
 import { useCategoryCatalog } from "@/features/events/hooks/useCategoryCatalog";
 import { priceModeLabel } from "@/features/events/lib/priceMode";
 import { TICKET_TYPE_OPTIONS, type Event, type EventCreateInput } from "@/features/events/types";
@@ -54,11 +60,20 @@ interface EventSummaryViewProps {
    * una copia — se pasa a PublishEventButton para que publique contra el
    * endpoint de duplicar en vez del de alta normal. */
   duplicateFromEventId?: string;
+  /** Flyer elegido en el formulario, todavía sin subir. */
+  flyer?: File | null;
   onBack: () => void;
-  onPublished: (event: Event) => void;
+  onPublished: (event: Event, result: PublishResult) => void;
 }
 
-export function EventSummaryView({ payload, duplicateFromEventId, onBack, onPublished }: EventSummaryViewProps) {
+export function EventSummaryView({
+  payload,
+  duplicateFromEventId,
+  flyer,
+  onBack,
+  onPublished,
+}: EventSummaryViewProps) {
+  const [publishState, setPublishState] = useState<PublishState>("editable");
   const { data: pickedLocation } = useLocation(payload.location_id);
   const { categories } = useCategoryCatalog();
   const locationName = payload.location_id ? (pickedLocation?.name ?? "...") : (payload.location_data?.name || payload.location_data?.address || "");
@@ -74,10 +89,14 @@ export function EventSummaryView({ payload, duplicateFromEventId, onBack, onPubl
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-sm text-ink-4">Revisá que todo esté bien antes de publicar tu evento.</p>
+      {publishState !== "published" && (
+        <p className="text-sm text-ink-4">Revisá que todo esté bien antes de publicar tu evento.</p>
+      )}
 
       <Card>
         <CardContent className="flex flex-col gap-4 p-4">
+          {flyer && <LocalFlyerPreview file={flyer} />}
+
           <div>
             <h2 className="text-lg font-black leading-tight text-foreground">{payload.title}</h2>
             {payload.description && <p className="mt-1 text-sm text-ink-3">{payload.description}</p>}
@@ -144,12 +163,28 @@ export function EventSummaryView({ payload, duplicateFromEventId, onBack, onPubl
         </CardContent>
       </Card>
 
-      <PublishEventButton payload={payload} duplicateFromEventId={duplicateFromEventId} onPublished={onPublished} />
+      <PublishEventButton
+        payload={payload}
+        flyer={flyer}
+        duplicateFromEventId={duplicateFromEventId}
+        onPublished={onPublished}
+        onStateChange={setPublishState}
+      />
 
-      <Button type="button" variant="ghost" onClick={onBack} className="flex items-center gap-2 self-start">
-        <Pencil className="h-3.5 w-3.5" aria-hidden />
-        Editar datos
-      </Button>
+      {/* Una vez creado el evento no se puede volver: publicar de nuevo lo
+          duplicaría. */}
+      {publishState !== "published" && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+          disabled={publishState === "publishing"}
+          className="flex items-center gap-2 self-start"
+        >
+          <Pencil className="h-3.5 w-3.5" aria-hidden />
+          Editar datos
+        </Button>
+      )}
     </div>
   );
 }

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { MyEventsView } from "@/features/events/components/MyEventsView";
 
 interface MisEventosPageProps {
-  searchParams: Promise<{ published?: string }>;
+  searchParams: Promise<{ published?: string; flyer?: string }>;
 }
 
 export default async function MisEventosPage({ searchParams }: MisEventosPageProps) {
-  const { published } = await searchParams;
+  const { published, flyer } = await searchParams;
 
   return (
     <main className="container mx-auto flex max-w-2xl flex-col gap-6 py-6">
@@ -27,6 +27,7 @@ export default async function MisEventosPage({ searchParams }: MisEventosPagePro
         >
           <CheckCircle2 className="h-4 w-4 flex-shrink-0" aria-hidden />
           ¡Listo! Tu evento ya está publicado.
+          {flyer === "pending" && " El flyer se va a mostrar cuando lo aprobemos."}
         </p>
       )}
 

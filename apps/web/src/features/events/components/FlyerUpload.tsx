@@ -4,6 +4,7 @@ import { ImagePlus } from "lucide-react";
 import Image from "next/image";
 
 import { MediaUpload } from "@/components/MediaUpload";
+import { FLYER_FORMAT_NOTE } from "@/features/events/lib/flyer";
 import { isOptimizableMediaUrl, resolveMediaUrl } from "@/lib/media";
 
 interface FlyerUploadProps {
@@ -20,8 +21,6 @@ interface FlyerUploadProps {
   statusNote?: string | null;
   onChange: () => void;
 }
-
-const FLYER_NOTE = "1080×1350px (proporción 4:5, como una publicación de Instagram).";
 
 /**
  * Etapa "Diseño v3" — vuelve a una única zona de subida de flyer (antes
@@ -71,7 +70,7 @@ export function FlyerUpload({ eventId, flyerUrl, canUpload, statusNote, onChange
         onUploadSuccess={onChange}
         onDeleteSuccess={onChange}
       />
-      <p className="text-xs text-ink-5">{FLYER_NOTE}</p>
+      <p className="text-xs text-ink-5">{FLYER_FORMAT_NOTE}</p>
       {note}
     </div>
   );
