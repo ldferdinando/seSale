@@ -24,6 +24,8 @@ export const EMPTY_EVENTS_MESSAGE = "Aún no se registran eventos";
 export function EventList({ filters, enabled = true, emptyState }: EventListProps) {
   const { data, isLoading, isError } = useEvents(filters, { enabled });
   const sortedEvents = useMemo(() => sortEventsForAgenda(data ?? []), [data]);
+  // Mirando un día puntual, "Día 2 de 3" se cuenta desde ese día.
+  const viewDay = filters.dateFrom === filters.dateTo ? filters.dateFrom : undefined;
 
   if (isLoading || !enabled) {
     return (
@@ -59,7 +61,7 @@ export function EventList({ filters, enabled = true, emptyState }: EventListProp
   return (
     <div className="flex flex-col gap-3">
       {sortedEvents.map((event) => (
-        <EventCard key={event.id} event={event} />
+        <EventCard key={event.id} event={event} viewDay={viewDay} />
       ))}
     </div>
   );

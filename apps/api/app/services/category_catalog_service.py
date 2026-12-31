@@ -1,8 +1,10 @@
+from collections import Counter
+from datetime import timedelta
 from uuid import UUID
 
 from sqlmodel import Session, func, select
 
-from app.core.timezone import argentina_today
+from app.core.timezone import argentina_now, argentina_today, event_has_ended
 from app.models.category import EventCategory
 from app.models.event import Event, EventStatus
 from app.models.event_category_catalog import EventCategoryCatalog
@@ -85,25 +87,26 @@ def _count_future_active_events_for_category(session: Session, key: str) -> int:
 
 
 def count_future_events_by_category(session: Session, city_id: UUID) -> dict[str, int]:
-    """Cantidad de eventos aprobados, activos y futuros (``date >= hoy`` en hora
-    Argentina) por categoría activa, para la ciudad dada. Devuelve una entrada
-    por cada categoría activa (``0`` incluido). Usado por la grilla de
-    ``/categorias`` (Etapa 13a)."""
-    today = argentina_today()
+    """Cantidad de eventos aprobados, activos y todavía no terminados (mismo
+    criterio que el listado público) por categoría activa, para la ciudad
+    dada. Devuelve una entrada por cada categoría activa (``0`` incluido).
+    Usado por la grilla de ``/categorias`` (Etapa 13a)."""
+    now = argentina_now()
     rows = session.exec(
-        select(EventCategory.category, func.count())
+        select(EventCategory.category, Event.date, Event.time, Event.date_end, Event.time_end)
         .join(Event, EventCategory.event_id == Event.id)
         .where(
             Event.city_id == city_id,
-            Event.date >= today,
+            func.coalesce(Event.date_end, Event.date) >= now.date() - timedelta(days=1),
             Event.status == EventStatus.approved,
             Event.is_active == True,  # noqa: E712
         )
-        .group_by(EventCategory.category)
     )
-    raw_counts = {category: count for category, count in rows}
+    raw_counts = Counter(
+        category for category, *interval in rows if not event_has_ended(*interval, now)
+    )
     active_keys = [c.key for c in list_categories(session, only_active=True)]
-    return {key: raw_counts.get(key, 0) for key in active_keys}
+    return {key: raw_counts[key] for key in active_keys}
 
 
 def toggle_category(session: Session, category_id: UUID) -> EventCategoryCatalog:

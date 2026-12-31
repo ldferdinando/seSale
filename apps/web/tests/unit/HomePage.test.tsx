@@ -166,7 +166,7 @@ describe("HomePage", () => {
     expect(screen.queryByTestId("event-card")).not.toBeInTheDocument();
   });
 
-  it("clicking 'Ahora' applies the moment filter and smooth-scrolls to the events list", async () => {
+  it("clicking the banner filters the list and smooth-scrolls to it", async () => {
     const scrollIntoView = vi.fn();
     // jsdom no implementa scrollIntoView.
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -184,8 +184,10 @@ describe("HomePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Ahora|Qué hay hoy/i }));
 
-    // El filtro de fecha "hoy" llega a la query del listado.
-    await waitFor(() => expect(requestedUrls.some((url) => url.includes("date_from"))).toBe(true));
+    // Según la hora: de día pide los eventos de hoy; de noche el filtro
+    // "Ahora" se recorta en el cliente (ver HomeAhora.test.tsx).
+    await waitFor(() => expect(requestedUrls.length).toBeGreaterThan(0));
+    expect(await screen.findByRole("button", { name: /Limpiar filtros \(1\)/ })).toBeInTheDocument();
 
     // El scroll al listado se dispara tras el re-render (setTimeout 100ms).
     await waitFor(() =>

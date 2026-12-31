@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
 
     with Session(engine) as session:
         events = session.exec(select(Event)).all()
-        expired = [e for e in events if event_end_datetime(e.date, e.date_end, e.time_end).date() < cutoff]
+        expired = [e for e in events if event_end_datetime(e.date, e.time, e.date_end, e.time_end).date() < cutoff]
 
         findings: list[EventFinding] = []
         for event in expired:

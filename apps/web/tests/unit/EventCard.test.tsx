@@ -214,7 +214,7 @@ describe("EventCard", () => {
     expect(screen.queryByText(/\+1/)).not.toBeInTheDocument();
   });
 
-  it("with date_end = date + 1 day, shows the +1 suffix in a smaller, secondary span", () => {
+  it("with date_end = date + 1 day, shows only the hour range, without +1", () => {
     const event = makeEvent({
       date: "2099-01-01",
       date_end: "2099-01-02",
@@ -225,10 +225,8 @@ describe("EventCard", () => {
     renderCard(<EventCard event={event} />);
 
     const card = screen.getByTestId("event-card");
-    expect(card.textContent).toContain("19:00 – 03:00");
-    const suffix = card.querySelector(".text-\\[10px\\]");
-    expect(suffix).toBeInTheDocument();
-    expect(suffix?.textContent).toContain("+1");
+    expect(card.textContent).toContain("19:00 – 03:00 hs");
+    expect(card.textContent).not.toContain("+1");
   });
 
   it("with date_end > date + 1 day, shows the range with short dates", () => {

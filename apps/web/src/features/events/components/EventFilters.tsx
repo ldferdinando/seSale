@@ -67,6 +67,7 @@ export function EventFilters({ filters, onChange, categorySlot }: EventFiltersPr
       dateTo: undefined,
       moment: undefined,
       ticketType: undefined,
+      now: undefined,
     });
   }
 

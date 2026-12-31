@@ -8,9 +8,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { useCategoryCatalog } from "@/features/events/hooks/useCategoryCatalog";
 import { CATEGORY_STYLES, DEFAULT_CATEGORY_STYLE } from "@/features/events/lib/categoryStyles";
+import { multiDayLabel, ongoingLabel } from "@/features/events/lib/eventTiming";
 import { EVENT_CATEGORIES, type Event } from "@/features/events/types";
+import { useNow } from "@/hooks/useNow";
 import { isOptimizableMediaUrl, resolveMediaUrl } from "@/lib/media";
-import { formatEventDateRange } from "@/lib/date-helpers";
+import { argentinaTodayIso, formatEventDateRange } from "@/lib/date-helpers";
 import { cn } from "@/lib/utils";
 import { eventPlaceLabel } from "@/features/events/lib/eventLocation";
 
@@ -76,6 +78,8 @@ export function PlanBadge({ plan }: { plan: Event["plan"] }) {
 
 interface EventCardProps {
   event: Event;
+  /** Día que se está mirando ("YYYY-MM-DD"), para "Día 2 de 3". Default: hoy. */
+  viewDay?: string;
 }
 
 // Ancho fijo de la miniatura, en proporción 4:5 (igual que el flyer completo
@@ -86,7 +90,10 @@ interface EventCardProps {
 // nunca la de 1080 que usa EventDetailView para el flyer completo.
 const THUMBNAIL_WIDTH_PX = 64;
 
-export function EventCard({ event }: EventCardProps) {
+export function EventCard({ event, viewDay }: EventCardProps) {
+  const now = useNow();
+  const ongoing = event.is_active ? ongoingLabel(event, now) : null;
+  const dayLabel = multiDayLabel(event, viewDay ?? argentinaTodayIso());
   const eventDate = parseISO(event.date);
   const category = event.categories[0];
   const { categories } = useCategoryCatalog();
@@ -97,12 +104,8 @@ export function EventCard({ event }: EventCardProps) {
   // aprobar (lo filtra el backend).
   const flyerUrl = event.flyer_url ? resolveMediaUrl(event.flyer_url) : null;
 
-  // Etapa 10c: rango completo (fin en otro día que el inicio, ej. fiestas
-  // 22:00→03:00) — formatEventDateRange ya devuelve el sufijo " +1" como
-  // texto plano; acá se separa para darle el estilo chico/secundario.
+  // Etapa 10c: rango completo de horario (ver formatEventDateRange).
   const dateRange = formatEventDateRange(event.date, event.time, event.date_end, event.time_end);
-  const showsNextDaySuffix = dateRange.endsWith(" +1");
-  const dateRangeMain = showsNextDaySuffix ? dateRange.slice(0, -" +1".length) : dateRange;
 
   const inactiveBadge = !event.is_active && (
     <span
@@ -180,38 +183,54 @@ export function EventCard({ event }: EventCardProps) {
           </div>
 
           <div className="min-w-0 flex-1">
-            {categoryLabel && (
-              <p
-                className="truncate text-xs font-extrabold uppercase tracking-[0.6px]"
-                style={{ color: style.color }}
-              >
-                {categoryLabel}
+            {(categoryLabel || dayLabel) && (
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span
+                  className="truncate text-xs font-extrabold uppercase tracking-[0.6px]"
+                  style={{ color: style.color }}
+                >
+                  {categoryLabel}
+                </span>
+                {dayLabel && (
+                  <span
+                    data-testid="event-day-badge"
+                    className="flex-shrink-0 rounded-full bg-surface-5 px-2 py-0.5 text-[10px] font-bold text-ink-3"
+                  >
+                    {dayLabel}
+                  </span>
+                )}
               </p>
             )}
             <p className="flex min-w-0 items-start gap-1.5 text-base font-bold text-foreground">
               <span className="line-clamp-2 min-w-0 flex-1 leading-snug">{event.title}</span>
               {inactiveBadge}
             </p>
-            <p className="mt-1 flex items-center gap-2 truncate text-sm text-ink-4">
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-4">
               {/* Etapa "Cambios de diseño TIPO B v2.2" (punto 9): hora y
                   lugar por separado — la hora destacada en negrita y color
                   principal (antes ambos heredaban `text-ink-4` del <p>
                   padre, sin distinguirse del nombre del lugar). Los datos ya
                   vienen estructurados en el modelo (`event.date`/`time`/
                   `location.name`, ver EventLocation en types/index.ts) —
-                  sin parseo de string combinado tipo `rLugLinea`.
-                  Lugar reservado para un badge corto (ej. "En curso") junto
-                  a la hora — por ahora no se muestra ninguno, ver
-                  a_revisar.md ("Listado compacto"). */}
+                  sin parseo de string combinado tipo `rLugLinea`. */}
               <span
                 data-testid="event-card-hour"
-                className="flex flex-shrink-0 items-center gap-1 font-bold text-primary"
+                className="flex min-w-0 items-center gap-1 font-bold text-primary"
               >
-                <Clock className="h-3 w-3" aria-hidden />
-                {dateRangeMain}
-                {showsNextDaySuffix && <span className="text-[10px] font-normal text-ink-5"> +1</span>}
-                {" hs"}
+                <Clock className="h-3 w-3 flex-shrink-0" aria-hidden />
+                {/* Un solo span: el rango largo de un evento de varios días
+                    baja de línea en vez de cortarse. */}
+                <span>{dateRange} hs</span>
               </span>
+              {ongoing && (
+                <span
+                  data-testid="event-ongoing-badge"
+                  className="flex flex-shrink-0 items-center gap-1 rounded-full border border-primary px-2 py-0.5 text-[10px] font-bold text-brand-pinkText"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
+                  {ongoing}
+                </span>
+              )}
               <span className="flex min-w-0 items-center gap-1 truncate">
                 <MapPin className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden />
                 <span className="truncate">{eventPlaceLabel(event)}</span>

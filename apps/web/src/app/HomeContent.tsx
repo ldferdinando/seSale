@@ -14,6 +14,7 @@ import { StatsBar } from "@/features/events/components/StatsBar";
 import { TodayBanner } from "@/features/events/components/TodayBanner";
 import { ViewTabs, type EventView } from "@/features/events/components/ViewTabs";
 import { getDateRangeForPreset } from "@/features/events/lib/dateRanges";
+import { isNightTime } from "@/features/events/lib/eventTiming";
 import { chipFiltersChanged, scrollToResults } from "@/features/events/lib/scrollToResults";
 import { useListReturn } from "@/features/events/hooks/useListReturn";
 import { useEvents } from "@/features/events/hooks/useEvents";
@@ -89,7 +90,8 @@ export function HomeContent() {
             setFilters((f) => ({
               ...f,
               ...getDateRangeForPreset("hoy"),
-              moment: new Date().getHours() >= 20 ? "nocturno" : undefined,
+              moment: undefined,
+              now: isNightTime(new Date()) || undefined,
             }));
             // Scroll al inicio del listado (sección de tabs Grilla/Mapa) —
             // setTimeout para que React re-renderice con el filtro aplicado

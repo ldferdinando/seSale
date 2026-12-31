@@ -270,34 +270,57 @@ describe("EventForm", () => {
     expect(screen.queryByRole("button", { name: "Sin hora de fin" })).not.toBeInTheDocument();
   });
 
-  it("muestra error si la hora de fin queda igual a la de inicio", async () => {
+  const POSTERIOR_ERROR = "La fecha y hora de fin debe ser posterior al inicio";
+  const dateText = (name: string) => screen.getByRole("button", { name }).textContent ?? "";
+
+  it.each([
+    ["igual a", "21"],
+    ["anterior a", "03"],
+  ])("pasa la fecha fin al día siguiente si la hora de fin es %s la de inicio", async (_, endHour) => {
     const user = userEvent.setup();
     renderWithClient();
 
-    await user.type(screen.getByLabelText(/Nombre del evento/), "Mi evento de prueba");
-    await pickFutureDate(user);
+    await pickFutureDate(user); // día 15
     await selectTime(user, "Hora inicio", "21", "00");
-    await selectTime(user, "Hora fin", "21", "00");
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await selectTime(user, "Hora fin", endHour, "00");
 
-    expect(await screen.findByText("La fecha y hora de fin debe ser posterior al inicio")).toBeInTheDocument();
+    expect(dateText("Fecha fin")).toMatch(/^16 /);
+    expect(screen.getByText("Termina al día siguiente.")).toBeInTheDocument();
+    expect(screen.queryByText(POSTERIOR_ERROR)).not.toBeInTheDocument();
   });
 
-  it("muestra error si la hora de fin (mismo día) queda ANTES que la de inicio", async () => {
-    // Bug real reportado: "muestra error si la hora de fin queda igual a
-    // la de inicio" solo cubría el caso == — un time_end "distinto" pero
-    // ANTERIOR (ej. 18:00 con inicio 21:00, mismo día) pasaba la
-    // validación sin error.
+  it.each(["cambiar la hora de fin", "quitar la hora de fin"])(
+    "devuelve la fecha fin al mismo día al %s",
+    async (action) => {
+      const user = userEvent.setup();
+      renderWithClient();
+
+      await pickFutureDate(user);
+      await selectTime(user, "Hora inicio", "21", "00");
+      await selectTime(user, "Hora fin", "03", "00");
+      if (action === "quitar la hora de fin") {
+        await user.click(screen.getByRole("button", { name: "Sin hora de fin" }));
+      } else {
+        await selectTime(user, "Hora fin", "23", "00");
+      }
+
+      expect(dateText("Fecha fin")).toBe(dateText("Fecha inicio"));
+    },
+  );
+
+  it("muestra error si se vuelve a poner a mano el mismo día con una hora de fin anterior", async () => {
     const user = userEvent.setup();
     renderWithClient();
 
     await user.type(screen.getByLabelText(/Nombre del evento/), "Mi evento de prueba");
     await pickFutureDate(user);
     await selectTime(user, "Hora inicio", "21", "00");
-    await selectTime(user, "Hora fin", "18", "00"); // mismo día, pero antes de la de inicio
+    await selectTime(user, "Hora fin", "18", "00");
+    await user.click(screen.getByRole("button", { name: "Fecha fin" }));
+    await user.click(screen.getAllByText("15", { selector: "button" })[0]);
     await user.click(screen.getByRole("button", { name: "Continuar" }));
 
-    expect(await screen.findByText("La fecha y hora de fin debe ser posterior al inicio")).toBeInTheDocument();
+    expect(await screen.findByText(POSTERIOR_ERROR)).toBeInTheDocument();
   });
 
   it("no muestra error de hora de fin con una combinación válida", async () => {

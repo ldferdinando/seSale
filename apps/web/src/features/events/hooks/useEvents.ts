@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { isOnTonight } from "@/features/events/lib/eventTiming";
 import { fetchEvents } from "@/features/events/services/events-api";
 import type { EventFiltersState } from "@/features/events/types";
 
@@ -9,9 +10,20 @@ interface UseEventsOptions {
 }
 
 export function useEvents(filters: EventFiltersState, options: UseEventsOptions = {}) {
+  const { now: tonightOnly, ...rest } = filters;
+  // "Ahora" se recorta por hora en el cliente sobre el listado de próximos
+  // eventos (sin fecha: a las 23:00 incluye lo que arranca 00:30).
+  const query: EventFiltersState = tonightOnly ? { ...rest, dateFrom: undefined, dateTo: undefined } : rest;
+
   return useQuery({
-    queryKey: ["events", filters],
-    queryFn: () => fetchEvents(filters),
+    queryKey: ["events", query],
+    queryFn: () => fetchEvents(query),
+    select: tonightOnly
+      ? (events) => {
+          const now = new Date();
+          return events.filter((event) => isOnTonight(event, now));
+        }
+      : undefined,
     enabled: options.enabled ?? true,
     // Al cambiar de ciudad (GPS que resuelve después de la default, o el
     // selector del Navbar) se mantiene el listado anterior hasta que llega el

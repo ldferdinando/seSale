@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
@@ -6,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from app.core.storage import delete_cover, delete_featured_banner, upload_cover, upload_featured_banner
-from app.core.timezone import argentina_today
+from app.core.timezone import argentina_now, event_has_ended
 from app.models.city import City
 from app.models.event import Event, EventStatus
 from app.models.gastro_type_catalog import GastroTypeCatalog
@@ -189,20 +190,24 @@ def _featured_order_rank(now: datetime):
 
 
 def _gastro_event_counts(session: Session, location_ids: list[UUID]) -> dict[UUID, int]:
-    """Eventos aprobados y futuros por lugar — usado como `event_count`."""
+    """Eventos aprobados, activos y todavía no terminados por lugar (mismo
+    criterio que el listado de la ficha) — usado como `event_count`."""
     if not location_ids:
         return {}
-    today = argentina_today()
-    stmt = (
-        select(Event.location_id, func.count(Event.id))
-        .where(
-            Event.location_id.in_(location_ids),
-            Event.status == EventStatus.approved,
-            Event.date >= today,
-        )
-        .group_by(Event.location_id)
+    now = argentina_now()
+    stmt = select(Event.location_id, Event.date, Event.time, Event.date_end, Event.time_end).where(
+        Event.location_id.in_(location_ids),
+        Event.status == EventStatus.approved,
+        Event.is_active == True,  # noqa: E712
+        func.coalesce(Event.date_end, Event.date) >= now.date() - timedelta(days=1),
     )
-    return dict(session.exec(stmt).all())
+    return dict(
+        Counter(
+            location_id
+            for location_id, *interval in session.exec(stmt)
+            if not event_has_ended(*interval, now)
+        )
+    )
 
 
 def _to_gastro_read(location: Location, event_count: int) -> LocationGastroRead:

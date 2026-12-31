@@ -9,8 +9,9 @@ import { LocalFlyerPreview } from "@/features/events/components/LocalFlyerPrevie
 import { FLYER_FORMAT_NOTE, FLYER_MODERATION_NOTE } from "@/features/events/lib/flyer";
 import {
   ACCEPTED_IMAGE_EXTENSIONS,
-  ACCEPTED_IMAGE_TYPES,
-  MAX_IMAGE_SIZE_BYTES,
+  needsShrink,
+  PREPARING_PHOTO_MESSAGE,
+  SHRINK_ERROR_MESSAGE,
   validateImageFile,
 } from "@/lib/image-file";
 import { shrinkImage } from "@/lib/shrink-image";
@@ -51,12 +52,12 @@ export function FlyerPicker({ file, onChange, showModerationNote, onProcessingCh
     setError(null);
     let candidate = picked;
     // Solo formatos aceptados: el resto se rechaza igual que antes.
-    if (ACCEPTED_IMAGE_TYPES.includes(picked.type) && picked.size > MAX_IMAGE_SIZE_BYTES) {
+    if (needsShrink(picked)) {
       setProcessing(true);
       try {
         candidate = await shrinkImage(picked);
       } catch {
-        setError("No pudimos achicar la foto. Probá con otra que pese menos de 5MB.");
+        setError(SHRINK_ERROR_MESSAGE);
         return;
       } finally {
         setProcessing(false);
@@ -117,7 +118,7 @@ export function FlyerPicker({ file, onChange, showModerationNote, onProcessingCh
       {isProcessing && (
         <p role="status" className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden />
-          Preparando la foto...
+          {PREPARING_PHOTO_MESSAGE}
         </p>
       )}
 

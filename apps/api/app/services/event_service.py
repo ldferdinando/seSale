@@ -10,7 +10,15 @@ from app.core.config import settings
 from app.core.email import send_flyer_rejected_email, send_pending_flyers_notification_to_admin
 from app.core.moment import calculate_moments
 from app.core.storage import delete_flyer, upload_flyer
-from app.core.timezone import ARGENTINA_DAY_START_UTC, ARGENTINA_TZ, event_end_datetime, utc_time_to_argentina
+from app.core.timezone import (
+    ARGENTINA_DAY_START_UTC,
+    ARGENTINA_TZ,
+    event_end_datetime,
+    event_has_ended,
+    event_last_day,
+    event_local_datetime,
+    utc_time_to_argentina,
+)
 from app.models.category import EventCategory
 from app.models.city import City
 from app.models.event import Event, EventStatus, FlyerStatus, TicketType
@@ -68,37 +76,33 @@ def _sync_event_moments(session: Session, event: Event) -> None:
 
 def is_event_currently_visible(
     event_date: date,
+    time_start: time,
     date_end: date | None,
     time_end: time | None,
     now: datetime,
 ) -> bool:
-    """Etapa 10b — ¿debe aparecer este evento en el listado público ahora?
+    """¿Debe aparecer este evento en el listado público ahora? Sí, mientras
+    no haya terminado (ver `event_end_datetime`): un evento deja de listarse
+    cuando termina, no cuando cambia el día."""
+    return not event_has_ended(event_date, time_start, date_end, time_end, now)
 
-    Reemplaza las 3 condiciones A/B/C de la Etapa 10a (evento futuro / de
-    hoy / de ayer cruzando medianoche todavía en curso) por una sola: el
-    evento es visible mientras no haya terminado. `date_end` explícito
-    (Etapa 10b) hace innecesaria la inferencia implícita de "cruza
-    medianoche" (`time_end < time_start`) que usaba la versión anterior —
-    ahora la fecha de fin real ya viene en el dato, no hay que adivinarla.
 
-    `date_end=None` (filas de antes de la Etapa 10b, o cualquier evento
-    creado sin fecha de fin explícita) se trata como `date_end =
-    event_date` — mismo criterio que `EventRead.date_end` y
-    `Event.date_end` en el modelo.
+def _matches_date_range(
+    event: Event, *, date_from: date | None, date_to: date | None, today: date, now: datetime
+) -> bool:
+    """Superposición entre los días que abarca el evento y el rango pedido.
 
-    `now` es un datetime aware (cualquier huso). El fin del evento se arma
-    con `event_end_datetime`: `date_end` es día de negocio ART y `time_end`
-    hora UTC — combinarlos directo como si ambos fueran UTC (versión
-    anterior) hacía que un evento de 22:00–23:55 ART "terminara" 24 h antes.
-    Sin `time_end` (opcional desde la migración 0036) el evento es visible
-    hasta el fin de su día de negocio.
-
-    Cambio de comportamiento real respecto a la Etapa 10a: un evento de
-    HOY cuyo horario ya terminó (ej. terminó a las 10:00 y son las 15:00)
-    deja de ser visible apenas termina — antes, cualquier evento con
-    `event_date == hoy` quedaba visible todo el día sin importar la hora.
+    Un evento cuenta para cada día entre `event.date` y `event_last_day`. Si
+    además está en curso, cuenta para HOY aunque su último día sea ayer (el
+    sábado 22:00 -> 03:00, visto el domingo a la 01:00).
     """
-    return event_end_datetime(event_date, date_end, time_end) >= now
+    ends_at = event_end_datetime(event.date, event.time, event.date_end, event.time_end)
+    starts_before_range_end = date_to is None or event.date <= date_to
+    last_day_in_range = date_from is None or event_last_day(event.date, ends_at) >= date_from
+    if starts_before_range_end and last_day_in_range:
+        return True
+    today_in_range = (date_from is None or date_from <= today) and (date_to is None or today <= date_to)
+    return today_in_range and event_local_datetime(event.date, event.time) <= now
 
 
 def _current_utc_now() -> datetime:
@@ -162,13 +166,9 @@ def list_public_events(
     2. hora LOCAL (ART) ASC dentro del mismo día — no `Event.time` (UTC)
        crudo, ver `_LOCAL_TIME_RANK`
 
-    Criterio "¿a qué día pertenece un evento?" para `date_from`/`date_to`
-    (chips Hoy/Mañana/Finde/... de Home y categoría): el día de INICIO en
-    Argentina (`Event.date`, que siempre es día de negocio ART, nunca la
-    fecha UTC). Un evento que cruza medianoche (sáb 23:00 → dom 02:00)
-    aparece en el chip del sábado, no en el del domingo; el domingo a la
-    madrugada sigue visible en el listado sin filtro de fecha mientras no
-    haya terminado (`is_event_currently_visible`).
+    `date_from`/`date_to` (chips Hoy/Mañana/Finde/... de Home y categoría):
+    superposición de días, ver `_matches_date_range`. El intervalo real de
+    cada evento sale de `event_end_datetime` (app/core/timezone.py).
 
     `is_featured` ya no afecta este orden (antes subía al tope dentro del
     mismo plan) — sigue existiendo en el modelo y el admin puede marcarlo,
@@ -180,17 +180,11 @@ def list_public_events(
     `location_id`: Etapa 8e — eventos de un lugar puntual (usado por el
     detalle de un lugar gastronómico, "Eventos en este lugar").
 
-    Etapa 10b — `is_event_currently_visible()` decide evento por evento si
-    ya terminó (usa `date_end`, explícito). El filtro SQL de acá abajo
-    compara contra `coalesce(Event.date_end, Event.date)` — no contra
-    `Event.date` solo — para no descartar en SQL eventos que empezaron
-    antes de "hoy - 1" pero cuyo `date_end` todavía no llegó (cruce de
-    medianoche, o un evento de varios días). Se mantiene el margen de un
-    día (`today - 1`) por la misma razón que en la Etapa 10a: el chequeo
-    fino en Python usa UTC, y "hoy" (Argentina) puede ir un día atrás del
-    "hoy" UTC cerca de la medianoche. El resto de los filtros (`date_from`,
-    `date_to`, etc.) se siguen aplicando en SQL contra `Event.date`
-    (fecha de inicio) igual que antes.
+    El intervalo (cruce de medianoche, hora de fin opcional) es difícil de
+    expresar en SQL portable (Postgres y el SQLite de los tests), así que
+    SQL solo prefiltra por fecha con margen de un día — `coalesce(date_end,
+    date) >= ayer`, que descarta todo el histórico — y Python decide evento
+    por evento sobre los pocos cientos que quedan.
     """
     if now is None:
         if today is not None:
@@ -228,8 +222,10 @@ def list_public_events(
             EventMoment.event_id == Event.id, EventMoment.moment == moment
         )
         stmt = stmt.where(moment_subq.exists())
+    # Prefiltro amplio; el criterio exacto es `_matches_date_range`. El día de
+    # margen cubre un cruce de medianoche guardado sin `date_end`.
     if date_from is not None:
-        stmt = stmt.where(Event.date >= date_from)  # día de inicio ART, ver docstring
+        stmt = stmt.where(effective_date_end_col >= date_from - timedelta(days=1))
     if date_to is not None:
         stmt = stmt.where(Event.date <= date_to)
     search = search.strip() if search else None
@@ -264,15 +260,18 @@ def list_public_events(
         stmt = stmt.where(Event.ticket_type.in_([TicketType.pago, TicketType.anticipo]))
 
     stmt = stmt.order_by(Event.date.asc(), _LOCAL_TIME_RANK, Event.time.asc())
-    if search:
-        stmt = stmt.limit(SEARCH_RESULT_LIMIT)
 
-    events = session.exec(stmt).all()
     # El ORDER BY ya lo resolvió la DB — el filtro fino de acá abajo no lo
     # altera, solo descarta filas (list comprehension conserva el orden).
-    return [
-        event for event in events if is_event_currently_visible(event.date, event.date_end, event.time_end, now)
+    events = [
+        event
+        for event in session.exec(stmt).all()
+        if is_event_currently_visible(event.date, event.time, event.date_end, event.time_end, now)
+        and _matches_date_range(event, date_from=date_from, date_to=date_to, today=today, now=now)
     ]
+    # El corte de la búsqueda va después del filtro fino: con un LIMIT en SQL
+    # los eventos ya terminados ocupaban lugar.
+    return events[:SEARCH_RESULT_LIMIT] if search else events
 
 
 def get_public_stats(session: Session) -> dict[str, int]:

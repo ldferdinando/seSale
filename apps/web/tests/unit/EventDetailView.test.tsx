@@ -70,6 +70,9 @@ describe("EventDetailView", () => {
 
     // 2024-03-16 es sábado.
     expect(screen.getByText(/Termina el sábado 16 de marzo/)).toBeInTheDocument();
+    // 22:00/06:00 UTC → 19:00/03:00 ART, sin el "+1" antes del "hs".
+    expect(screen.getByText("19:00 – 03:00 hs")).toBeInTheDocument();
+    expect(screen.queryByText(/\+1/)).not.toBeInTheDocument();
   });
 
   it("with date_end > date + 1 day, shows 'Del {fecha_inicio} al {fecha_fin}'", () => {

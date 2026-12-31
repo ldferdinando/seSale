@@ -21,3 +21,12 @@ export function validateImageFile(file: File): string | null {
   }
   return null;
 }
+
+export const SHRINK_ERROR_MESSAGE = "No pudimos achicar la foto. Probá con otra que pese menos de 5MB.";
+export const PREPARING_PHOTO_MESSAGE = "Preparando la foto...";
+
+/** Foto de un formato aceptado pero más pesada que el máximo: se puede
+ * achicar en el navegador (lib/shrink-image.ts) en vez de rechazarla. */
+export function needsShrink(file: File): boolean {
+  return ACCEPTED_IMAGE_TYPES.includes(file.type) && file.size > MAX_IMAGE_SIZE_BYTES;
+}

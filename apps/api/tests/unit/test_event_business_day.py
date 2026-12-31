@@ -82,8 +82,8 @@ def test_event_local_datetime_keeps_business_day_for_night_hours():
 
 
 def test_event_end_datetime_without_time_end_is_end_of_business_day():
-    assert event_end_datetime(SATURDAY, None, None) == _art(SUNDAY, 0)
-    assert event_end_datetime(SATURDAY, SUNDAY, None) == _art(SUNDAY + timedelta(days=1), 0)
+    assert event_end_datetime(SATURDAY, time(1, 0), None, None) == _art(SUNDAY, 0)
+    assert event_end_datetime(SATURDAY, time(1, 0), SUNDAY, None) == _art(SUNDAY + timedelta(days=1), 0)
 
 
 # --- Parte 1: evento sábado 22:00–23:55 (no cruza medianoche) ---------------
@@ -110,7 +110,7 @@ def test_night_event_visible_until_it_ends_on_saturday(session, city, organizer,
 def test_is_event_currently_visible_night_event_does_not_end_a_day_early():
     """Antes: combine(17/10, 02:55, UTC) = viernes 16/10 23:55 ART — el
     evento desaparecía del listado un día antes de ocurrir."""
-    assert is_event_currently_visible(SATURDAY, SATURDAY, time(2, 55), _art(SATURDAY, 12)) is True
+    assert is_event_currently_visible(SATURDAY, time(3, 0), SATURDAY, time(2, 55), _art(SATURDAY, 12)) is True
 
 
 def test_night_event_is_classified_as_nocturno(session, city, organizer):

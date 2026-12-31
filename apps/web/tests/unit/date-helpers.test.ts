@@ -53,8 +53,8 @@ describe("formatEventDateRange", () => {
     expect(formatEventDateRange("2024-03-15", "20:00:00", "2024-03-15", "22:00:00")).toBe("17:00 – 19:00");
   });
 
-  it("termina al día siguiente: agrega el sufijo +1", () => {
-    expect(formatEventDateRange("2024-03-15", "22:00:00", "2024-03-16", "06:00:00")).toBe("19:00 – 03:00 +1");
+  it("termina al día siguiente: solo el rango de horas, sin +1", () => {
+    expect(formatEventDateRange("2024-03-15", "22:00:00", "2024-03-16", "06:00:00")).toBe("19:00 – 03:00");
   });
 
   it("termina en más de un día después: formato con fechas cortas", () => {
@@ -70,8 +70,8 @@ describe("formatEventDateRange", () => {
     expect(formatEventDateRange("2024-03-15", "23:00:00", undefined, "05:00:00")).toBe("20:00");
   });
 
-  it("caso borde: medianoche exacta (23:00 → 00:00) cuenta como día siguiente, no mismo día", () => {
-    expect(formatEventDateRange("2024-03-15", "02:00:00", "2024-03-16", "03:00:00")).toBe("23:00 – 00:00 +1");
+  it("caso borde: medianoche exacta (23:00 → 00:00) no usa fechas cortas", () => {
+    expect(formatEventDateRange("2024-03-15", "02:00:00", "2024-03-16", "03:00:00")).toBe("23:00 – 00:00");
   });
 });
 

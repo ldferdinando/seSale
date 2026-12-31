@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addDays, format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   AlarmClockOff,
@@ -217,6 +217,7 @@ export function EventForm({
     handleSubmit,
     watch,
     setValue,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
@@ -277,31 +278,47 @@ export function EventForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCity]);
 
-  // Etapa 10b — "Fecha fin" en relación a "Fecha inicio":
-  // - Si "Fecha fin" todavía está vacía, se completa con "Fecha inicio" (o
-  //   el día siguiente si ya hay una hora de fin que "cruza medianoche"
-  //   respecto a la de inicio).
-  // - Si "Fecha fin" ya tenía un valor y quedó antes de la nueva "Fecha
-  //   inicio", se corrige sola. Si ya estaba en o después, no se toca —
-  //   puede haber sido elegida a propósito (evento de varios días).
+  // true mientras el "día siguiente" de "Fecha fin" lo haya puesto el
+  // formulario por la hora de fin (y no la persona): así se puede deshacer
+  // si la hora cambia. Al editar un evento ya guardado así, se infiere.
+  const autoNextDay = useRef(
+    Boolean(
+      initialValues?.date &&
+        initialValues.date_end === addDaysIso(initialValues.date, 1) &&
+        initialValues.time &&
+        initialValues.time_end &&
+        initialValues.time_end <= initialValues.time &&
+        initialValues.time_end <= "07:00",
+    ),
+  );
+
+  // Etapa 10b — "Fecha fin" en relación a "Fecha inicio" y a las horas:
+  // - Hora de fin menor o igual a la de inicio en el mismo día (22:00 →
+  //   03:00): el evento cruza la medianoche, "Fecha fin" pasa al día
+  //   siguiente. Si la hora deja de cruzar (o se borra), vuelve.
+  // - Vacía o anterior a "Fecha inicio": se completa sola.
+  // - Cualquier otro valor lo eligió la persona (evento de varios días) y no
+  //   se toca.
   //
-  // "Hora fin" es opcional (migración 0036 del backend) y ya NO se
-  // autocompleta con inicio + 1h: un organizador que no sabe a qué hora
-  // termina se quedaba con un fin inventado y el evento desaparecía del
-  // listado una hora después de empezar. Sin hora de fin, el evento sigue
-  // visible hasta el fin de su día.
+  // "Hora fin" es opcional (migración 0036 del backend) y NO se
+  // autocompleta: sin ella el evento sigue visible hasta las 00:00 de su día.
   useEffect(() => {
     if (!dateValue) return;
-    if (!dateEndValue) {
-      const crossesMidnight = Boolean(timeValue && timeEndValue && timeEndValue < timeValue);
-      setValue("date_end", crossesMidnight ? addDaysIso(dateValue, 1) : dateValue, { shouldValidate: true });
-      return;
-    }
-    if (dateEndValue < dateValue) {
-      setValue("date_end", dateValue, { shouldValidate: true });
-    }
+    const crossesMidnight = Boolean(timeValue && timeEndValue && timeEndValue <= timeValue);
+    const expected = crossesMidnight ? addDaysIso(dateValue, 1) : dateValue;
+    const mustFill =
+      !dateEndValue ||
+      dateEndValue < dateValue ||
+      (crossesMidnight && dateEndValue === dateValue) ||
+      (autoNextDay.current && dateEndValue !== expected);
+    if (!mustFill) return;
+    autoNextDay.current = crossesMidnight;
+    setValue("date_end", expected);
+    // La regla "el fin es posterior al inicio" marca el error en `time_end`:
+    // hay que revalidar los dos para que no quede el de la fecha anterior.
+    void trigger(["date_end", "time_end"]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateValue]);
+  }, [dateValue, timeValue, timeEndValue]);
 
   async function onSubmit(values: EventFormValues) {
     const payload: EventCreateInput = {
@@ -440,6 +457,9 @@ export function EventForm({
           >
             {dateEndValue ? format(parseISO(dateEndValue), "d MMM yyyy", { locale: es }) : "Elegir fecha"}
           </button>
+          {timeEndValue && dateValue && dateEndValue === addDaysIso(dateValue, 1) && timeEndValue <= timeValue && (
+            <p className="text-xs text-ink-4">Termina al día siguiente.</p>
+          )}
           <FieldError message={errors.date_end?.message} />
         </div>
       </div>
@@ -458,6 +478,7 @@ export function EventForm({
         <CalendarWidget
           selected={dateEndValue ? parseISO(dateEndValue) : undefined}
           onSelect={(day) => {
+            autoNextDay.current = false;
             setValue("date_end", format(day, "yyyy-MM-dd"), { shouldValidate: true });
             setShowEndCalendar(false);
           }}

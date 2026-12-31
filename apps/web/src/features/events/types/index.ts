@@ -62,6 +62,12 @@ export interface Event {
   time: string;
   time_end: string | null; // Opcional desde la migración 0036 del backend
   date_end: string; // Etapa 10b — obligatorio, el backend lo completa con `date` si no viene
+  // Intervalo real [starts_at, ends_at), ISO 8601 con zona, calculado por el
+  // backend — ver lib/eventTiming.ts.
+  starts_at: string;
+  ends_at: string;
+  /** Último día que abarca (un cruce de medianoche no suma un día). */
+  last_day: string;
   categories: string[];
   status: EventStatus;
   plan: EventPlan;
@@ -146,6 +152,9 @@ export interface EventFiltersState {
   search?: string;
   moment?: EventMoment;
   ticketType?: TicketTypeFilter;
+  /** Filtro "Ahora" del banner: lo que está en curso o empieza esta noche.
+   * Lo resuelve el cliente (useEvents); cambiar la fecha lo quita. */
+  now?: boolean;
 }
 
 export interface EventCreateInput {

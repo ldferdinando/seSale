@@ -53,18 +53,50 @@ def event_local_datetime(business_day: date, utc_time: time) -> datetime:
     return datetime.combine(business_day, local_time, tzinfo=ARGENTINA_TZ)
 
 
-def event_end_datetime(event_date: date, date_end: date | None, time_end: time | None) -> datetime:
-    """Instante (aware, ART) en que termina un evento.
+def event_end_datetime(
+    event_date: date, time_start: time, date_end: date | None, time_end: time | None
+) -> datetime:
+    """Instante (aware, ART) en que termina un evento. Es el único cálculo
+    del fin: el intervalo real del evento es [inicio, fin), con inicio =
+    `event_local_datetime(event_date, time_start)`.
 
-    - `date_end=None` -> mismo día que `event_date`.
-    - `time_end=None` (hora de fin opcional) -> fin del día de negocio de
-      `date_end`: el evento se considera vigente hasta las 00:00 ART del
-      día siguiente.
+    - `time_end=None` (hora de fin opcional) -> 00:00 ART del día siguiente
+      a `date_end` (o a `event_date`). No se asume ninguna duración: quien
+      quiere que termine de madrugada carga la hora de fin.
+    - Con `time_end`, sobre `date_end` (o `event_date`).
+    - Si la fecha de fin es la del inicio (o no hay) y la hora de fin no es
+      posterior a la de inicio, el evento cruza la medianoche: termina al
+      día siguiente (sáb 22:00 -> "03:00" es dom 03:00).
     """
     effective_date_end = date_end or event_date
     if time_end is None:
         return datetime.combine(effective_date_end + timedelta(days=1), time(0, 0), tzinfo=ARGENTINA_TZ)
-    return event_local_datetime(effective_date_end, time_end)
+    end = event_local_datetime(effective_date_end, time_end)
+    if effective_date_end == event_date and end <= event_local_datetime(event_date, time_start):
+        end += timedelta(days=1)
+    return end
+
+
+# Una noche que termina hasta esta hora sigue siendo del día anterior: no
+# suma un día al evento (mismo corte diurno/nocturno de core/moment.py).
+NIGHT_END: time = time(7, 0)
+
+
+def event_last_day(event_date: date, ends_at: datetime) -> date:
+    """Último día de negocio que abarca un evento que termina en `ends_at`.
+
+    Sáb 22:00 -> dom 03:00 abarca solo el sábado; un festival del 1 18:00 al
+    3 23:00 abarca 1, 2 y 3.
+    """
+    shifted = ends_at - timedelta(hours=NIGHT_END.hour, microseconds=1)
+    return max(event_date, shifted.date())
+
+
+def event_has_ended(
+    event_date: date, time_start: time, date_end: date | None, time_end: time | None, now: datetime
+) -> bool:
+    """`now` es un datetime aware (cualquier huso). El fin es exclusivo."""
+    return event_end_datetime(event_date, time_start, date_end, time_end) <= now
 
 
 # Hora UTC a la que empieza el día en Argentina (03:00 UTC = 00:00 ART).

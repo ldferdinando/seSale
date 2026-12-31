@@ -65,10 +65,8 @@ export function argentinaTodayIso(): string {
  * - `dateEnd` vacío (no debería pasar desde la Etapa 10b, el backend
  *   siempre lo completa con `date`; queda como fallback defensivo) o
  *   `timeEnd` vacío (hora de fin opcional): solo la hora de inicio.
- * - `dateEnd === date`: "HH:mm – HH:mm".
- * - `dateEnd === date + 1 día`: "HH:mm – HH:mm +1" — el "+1" es texto
- *   plano acá; el estilo diferenciado (tamaño/color) se aplica en el
- *   componente, parseando el sufijo del string.
+ * - `dateEnd` el mismo día o el siguiente: "HH:mm – HH:mm". Sin marca de
+ *   "+1": junto al "hs" que agregan las vistas se leía como "+1 hs".
  * - `dateEnd` más de un día después: "HH:mm d/M – HH:mm d/M" (fechas
  *   cortas, sin nombre de día).
  */
@@ -95,7 +93,7 @@ export function formatEventDateRange(
   const endDate = parseISO(dateEnd);
 
   if (isSameDay(endDate, addDays(startDate, 1))) {
-    return `${start} – ${end} +1`;
+    return `${start} – ${end}`;
   }
 
   const startShort = formatDateOnly(startDate, "d/M");

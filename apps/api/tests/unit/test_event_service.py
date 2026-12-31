@@ -679,11 +679,11 @@ NOW = datetime(2026, 3, 15, 12, 0, tzinfo=timezone.utc)
 
 
 def test_is_event_currently_visible_future_event_is_true():
-    assert is_event_currently_visible(date(2026, 3, 20), date(2026, 3, 20), time(21, 0), NOW) is True
+    assert is_event_currently_visible(date(2026, 3, 20), time(3, 0), date(2026, 3, 20), time(21, 0), NOW) is True
 
 
 def test_is_event_currently_visible_today_not_ended_yet_is_true():
-    assert is_event_currently_visible(date(2026, 3, 15), date(2026, 3, 15), time(23, 0), NOW) is True
+    assert is_event_currently_visible(date(2026, 3, 15), time(3, 0), date(2026, 3, 15), time(23, 0), NOW) is True
 
 
 def test_is_event_currently_visible_today_already_ended_is_false():
@@ -691,36 +691,36 @@ def test_is_event_currently_visible_today_already_ended_is_false():
     a_revisar.md): antes cualquier evento de HOY quedaba visible todo el
     día sin importar la hora; ahora desaparece del listado apenas termina,
     sea hoy o cualquier otro día."""
-    assert is_event_currently_visible(date(2026, 3, 15), date(2026, 3, 15), time(10, 0), NOW) is False
+    assert is_event_currently_visible(date(2026, 3, 15), time(3, 0), date(2026, 3, 15), time(10, 0), NOW) is False
 
 
 def test_is_event_currently_visible_crossmidnight_still_ongoing_is_true():
     """Empezó ayer (14/03) y termina hoy (15/03) a las 13:00 UTC — son las
     12:00 UTC, todavía en curso."""
-    assert is_event_currently_visible(date(2026, 3, 14), date(2026, 3, 15), time(13, 0), NOW) is True
+    assert is_event_currently_visible(date(2026, 3, 14), time(3, 0), date(2026, 3, 15), time(13, 0), NOW) is True
 
 
 def test_is_event_currently_visible_crossmidnight_already_ended_is_false():
     later = datetime(2026, 3, 15, 13, 1, tzinfo=timezone.utc)
-    assert is_event_currently_visible(date(2026, 3, 14), date(2026, 3, 15), time(13, 0), later) is False
+    assert is_event_currently_visible(date(2026, 3, 14), time(3, 0), date(2026, 3, 15), time(13, 0), later) is False
 
 
 def test_is_event_currently_visible_multiday_event_stays_visible_days_after_it_started():
     """Un evento de varios días (ej. un festival) sigue visible mientras no
     llegue a su date_end, sin importar cuánto empezó en el pasado."""
-    assert is_event_currently_visible(date(2026, 3, 1), date(2026, 3, 20), time(23, 0), NOW) is True
+    assert is_event_currently_visible(date(2026, 3, 1), time(3, 0), date(2026, 3, 20), time(23, 0), NOW) is True
 
 
 def test_is_event_currently_visible_multiday_event_ends_after_date_end_time_end():
     later = datetime(2026, 3, 20, 23, 1, tzinfo=timezone.utc)
-    assert is_event_currently_visible(date(2026, 3, 1), date(2026, 3, 20), time(23, 0), later) is False
+    assert is_event_currently_visible(date(2026, 3, 1), time(3, 0), date(2026, 3, 20), time(23, 0), later) is False
 
 
 def test_is_event_currently_visible_null_date_end_falls_back_to_event_date():
     """date_end=None (filas de antes de la Etapa 10b) se trata como el
     mismo día que event_date."""
-    assert is_event_currently_visible(date(2026, 3, 15), None, time(23, 0), NOW) is True
-    assert is_event_currently_visible(date(2026, 3, 15), None, time(10, 0), NOW) is False
+    assert is_event_currently_visible(date(2026, 3, 15), time(3, 0), None, time(23, 0), NOW) is True
+    assert is_event_currently_visible(date(2026, 3, 15), time(3, 0), None, time(10, 0), NOW) is False
 
 
 def test_list_public_events_includes_crossmidnight_event_still_ongoing(session, city, organizer, location):

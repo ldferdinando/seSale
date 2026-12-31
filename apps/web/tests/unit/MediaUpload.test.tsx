@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MediaUpload } from "@/components/MediaUpload";
 import { server } from "./mocks/server";
+import { shrinkImage } from "@/lib/shrink-image";
+
+vi.mock("@/lib/shrink-image", () => ({ shrinkImage: vi.fn() }));
 
 const API_URL = "http://localhost:8000";
 const EVENT_ID = "11111111-1111-1111-1111-111111111111";
@@ -51,13 +54,44 @@ describe("MediaUpload", () => {
     expect(screen.queryByTestId("media-drop-zone")).not.toBeInTheDocument();
   });
 
-  it("shows an inline error when the file is larger than 5MB, without calling the API", async () => {
-    const user = userEvent.setup();
-    render(
-      <MediaUpload type="flyer" entityId={EVENT_ID} currentUrl={null} onUploadSuccess={vi.fn()} onDeleteSuccess={vi.fn()} />,
-    );
+  const OVER_LIMIT = 5 * 1024 * 1024 + 1;
 
-    const tooBig = makeFile("flyer.png", "image/png", 5 * 1024 * 1024 + 1);
+  function renderUpload(type: "flyer" | "cover") {
+    render(
+      <MediaUpload type={type} entityId={EVENT_ID} currentUrl={null} onUploadSuccess={vi.fn()} onDeleteSuccess={vi.fn()} />,
+    );
+  }
+
+  it("achica un flyer de más de 5MB, mostrando 'Preparando la foto...'", async () => {
+    let finish: (file: File) => void = () => {};
+    vi.mocked(shrinkImage).mockReturnValue(new Promise<File>((resolve) => (finish = resolve)));
+    const user = userEvent.setup();
+    renderUpload("flyer");
+
+    await user.upload(screen.getByTestId("media-file-input"), makeFile("foto.jpg", "image/jpeg", OVER_LIMIT));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Preparando la foto...");
+    finish(makeFile("foto.jpg", "image/jpeg", 1024));
+    expect(await screen.findByTestId("media-new-preview")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("avisa si no puede achicar el flyer", async () => {
+    vi.mocked(shrinkImage).mockRejectedValue(new Error("sin memoria"));
+    const user = userEvent.setup();
+    renderUpload("flyer");
+
+    await user.upload(screen.getByTestId("media-file-input"), makeFile("foto.jpg", "image/jpeg", OVER_LIMIT));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos achicar la foto");
+    expect(screen.queryByTestId("media-new-preview")).not.toBeInTheDocument();
+  });
+
+  it("shows an inline error when a cover is larger than 5MB, without calling the API", async () => {
+    const user = userEvent.setup();
+    renderUpload("cover");
+
+    const tooBig = makeFile("portada.png", "image/png", OVER_LIMIT);
     await user.upload(screen.getByTestId("media-file-input"), tooBig);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/tamaño máximo/i);

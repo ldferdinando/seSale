@@ -4,9 +4,9 @@ from datetime import time as _Time
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
-from app.core.timezone import argentina_today, event_local_datetime
+from app.core.timezone import argentina_today, event_end_datetime, event_last_day, event_local_datetime
 from app.models.event import EventStatus, FlyerStatus, TicketType
 from app.models.plan import PlanType
 from app.schemas.location import LocationCreate
@@ -175,6 +175,33 @@ class EventRead(BaseModel):
         if getattr(data, "date_end", None) is None:
             data.date_end = getattr(data, "date", None)
         return data
+
+    @model_validator(mode="after")
+    def _date_end_of_night_events(self):
+        """Un cruce de medianoche guardado sin fecha de fin se informa con la
+        fecha en la que realmente termina. Solo cambia la respuesta."""
+        if self.time_end is not None and self.date_end == self.date:
+            self.date_end = self.ends_at.date()
+        return self
+
+    # Intervalo real [starts_at, ends_at), ISO 8601 con zona. "En curso" lo
+    # decide el cliente con su propia hora: un booleano calculado acá
+    # quedaría viejo en cache.
+    @computed_field
+    @property
+    def starts_at(self) -> datetime:
+        return event_local_datetime(self.date, self.time)
+
+    @computed_field
+    @property
+    def ends_at(self) -> datetime:
+        return event_end_datetime(self.date, self.time, self.date_end, self.time_end)
+
+    @computed_field
+    @property
+    def last_day(self) -> _Date:
+        """Último día que abarca: para la etiqueta "Día 2 de 3"."""
+        return event_last_day(self.date, self.ends_at)
 
 
 class OrganizerPublicRead(BaseModel):

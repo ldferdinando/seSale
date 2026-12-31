@@ -321,15 +321,11 @@ class Event(SQLModel, table=True):
     time: time                                     # hora inicio, en UTC
     time_end: time | None                          # hora fin, en UTC — OPCIONAL desde la migración 0036
                                                     # (Etapa 10a la había hecho obligatoria). None = el
-                                                    # evento sigue vigente hasta el fin de su día de negocio.
+                                                    # evento termina a las 00:00 ART de su día.
     date_end: date | None                          # Etapa 10b — fecha de fin explícita. None = mismo
-                                                    # día que `date` (retrocompatible con filas de antes
-                                                    # de esta etapa) — nunca se lee crudo, siempre
-                                                    # `date_end or date` (ver EventRead.date_end,
-                                                    # is_event_currently_visible). Reemplaza la inferencia
-                                                    # implícita de "cruza medianoche" de la Etapa 10a
-                                                    # (time_end < time) — ahora el evento cruza medianoche
-                                                    # cuando date_end > date, sin importar los horarios
+                                                    # día que `date`. Sin fecha de fin posterior, una
+                                                    # hora de fin <= inicio es del día siguiente (ver
+                                                    # event_end_datetime en app/core/timezone.py).
     # category (str único) y moment (str único) vivieron acá hasta la
     # Etapa 6.5 — ahora son las tablas event_categories / event_moments
     # de abajo. moment se calcula siempre desde time/time_end, nunca se
@@ -456,10 +452,11 @@ UTC-3, sin horario de verano). Convención:
   `app/core/timezone.py` (visibilidad, validación inicio/fin). Para ordenar
   dentro de un día se usa la hora local (`_LOCAL_TIME_RANK` en
   `event_service.py`, `sortEventsForAgenda` en el frontend).
-- **Criterio de día de un evento que cruza medianoche:** pertenece a su día
-  de INICIO (`Event.date`) para los filtros por fecha (chips Hoy/Mañana/
-  Finde…). Mientras no termine sigue visible en el listado sin filtro de
-  fecha.
+- **Criterio de día:** un evento abarca desde `Event.date` hasta su último
+  día (`event_last_day`: una noche que termina hasta las 07:00 no suma un
+  día). Los filtros por fecha (chips Hoy/Mañana/Finde…) incluyen los eventos
+  cuyos días se superponen con el rango, y "hoy" incluye además lo que esté
+  en curso (sábado 22:00 → 03:00 visto el domingo a la 01:00).
 - **`Event.time`/`Event.time_end` se guardan en UTC.** El frontend
   convierte la hora que tipea el usuario (hora Argentina) a UTC recién al
   mandar el payload (`toUtcPayload` en `events-api.ts`, usando
@@ -979,44 +976,32 @@ relevante para el organizador en este contexto, así que se mantienen por
 El admin necesita ver los `pending` primero para aprobarlos: se mantiene
 `pending` primero, luego `created_at DESC` — no se tocó en la Etapa 11c.
 
-### Lógica de visibilidad por fecha/hora (Etapa 10b, reemplaza la Etapa 10a)
+### Lógica de visibilidad por fecha/hora
 
-`list_public_events()` (`app/services/event_service.py`) decide, evento por
-evento, si corresponde mostrarlo con `is_event_currently_visible(event_date,
-date_end, time_end, now)` — función pura, `now` es un `datetime` aware en
-UTC, comparado 100% en UTC (sin conversión a Argentina).
-
-La Etapa 10a tenía 3 condiciones (evento futuro / de hoy / de ayer cruzando
-medianoche) porque "cruza medianoche" se inferÍa de forma implícita
-(`time_end < time_start`, sin fecha de fin real). Desde la Etapa 10b,
-`date_end` es un campo explícito — la regla se reduce a una sola condición:
+Cada evento tiene un intervalo real `[starts_at, ends_at)`, calculado en un
+solo lugar (`app/core/timezone.py`):
 
 ```
-el evento es visible  ⟺  datetime(date_end or event_date, time_end) >= ahora
+starts_at = date + time
+ends_at   = time_end ausente → 00:00 ART del día siguiente a (date_end o date)
+            time_end presente → (date_end o date) + time_end; si la fecha de
+            fin es la del inicio y el resultado no es posterior a starts_at,
+            un día más
 ```
 
-Es decir: **el evento es visible mientras no haya terminado**, sin importar
-si es de hoy, de ayer (cruzando medianoche) o un evento de varios días que
-empezó hace tiempo. `date_end=None` (filas de antes de la Etapa 10b, o
-cualquier evento de un solo día) se trata como `date_end = event_date`.
+**El evento se lista mientras `ahora < ends_at`** (no hasta que cambia el
+día). Los conteos públicos (por categoría y por lugar) usan el mismo
+criterio, y `cleanup_expired_events.py` usa el mismo `ends_at`.
 
-Ejemplo: hoy es 15/03 02:00 UTC, evento `date=14/03, date_end=15/03,
-time_end=06:00` (UTC) → `datetime(15/03, 06:00) >= 15/03 02:00` → visible.
-A las 06:01 UTC deja de serlo.
+La API expone `starts_at`, `ends_at` (ISO 8601 con zona) y `last_day`. "En
+curso" y el filtro "Ahora" del banner los decide el frontend con la hora del
+navegador (`features/events/lib/eventTiming.ts`): un booleano calculado en el
+servidor quedaría viejo en cache.
 
-**Cambio de comportamiento real respecto a la Etapa 10a:** un evento de
-HOY cuyo horario ya pasó (ej. terminó a las 10:00 y son las 15:00) deja de
-ser visible apenas termina — antes, cualquier evento con `event.date ==
-hoy` quedaba visible todo el día sin importar la hora (ver `a_revisar.md`
-§ Etapa 10b).
-
-El filtro SQL de `GET /api/events` compara contra
-`coalesce(Event.date_end, Event.date) >= hoy - 1 día` (en vez de contra
-`Event.date` solo) — así no descarta en SQL eventos que empezaron antes de
-"hoy" pero cuyo `date_end` todavía no llegó (cruce de medianoche, o un
-evento de varios días), y `is_event_currently_visible()` se aplica como
-filtro fino adicional en Python sobre esos resultados, sin alterar el
-`ORDER BY` de arriba.
+En SQL, `GET /api/events` solo prefiltra por fecha con un día de margen
+(`coalesce(date_end, date) >= hoy - 1`); el intervalo se evalúa en Python,
+porque expresarlo en SQL portable (Postgres y el SQLite de los tests) no vale
+la pena para los pocos cientos de eventos vigentes. No altera el `ORDER BY`.
 
 ---
 

@@ -15,8 +15,15 @@ import {
   uploadGastroFeaturedBanner,
 } from "@/features/gastro/services/gastro-api";
 import { ApiError } from "@/lib/api-client";
-import { ACCEPTED_IMAGE_EXTENSIONS, validateImageFile } from "@/lib/image-file";
+import {
+  ACCEPTED_IMAGE_EXTENSIONS,
+  needsShrink,
+  PREPARING_PHOTO_MESSAGE,
+  SHRINK_ERROR_MESSAGE,
+  validateImageFile,
+} from "@/lib/image-file";
 import { isOptimizableMediaUrl, resolveMediaUrl } from "@/lib/media";
+import { shrinkImage } from "@/lib/shrink-image";
 
 export type MediaUploadType = "flyer" | "cover" | "featured-banner";
 
@@ -43,7 +50,7 @@ const MEDIA_CONFIG: Record<
 > = {
   flyer: {
     label: "Flyer del evento",
-    dropZoneLabel: "Subir flyer (JPG, PNG o WEBP, máx. 5MB)",
+    dropZoneLabel: "Subir flyer (JPG, PNG o WEBP)",
     imageAlt: "Flyer del evento",
     aspectClassName: "aspect-[1080/1350] w-full max-w-[280px]",
     imageSizes: "280px",
@@ -119,6 +126,7 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -126,22 +134,42 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  function rejectFile(message: string) {
+    setValidationError(message);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+  }
+
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    // Se limpia para que volver a elegir el mismo archivo dispare `change`.
+    event.target.value = "";
+    if (!picked) return;
 
     setSuccessMessage(null);
     setUploadError(null);
+    setValidationError(null);
+
+    let file = picked;
+    // Solo el flyer se achica, igual que en el alta (FlyerPicker).
+    if (type === "flyer" && needsShrink(picked)) {
+      setIsProcessing(true);
+      try {
+        file = await shrinkImage(picked);
+      } catch {
+        rejectFile(SHRINK_ERROR_MESSAGE);
+        return;
+      } finally {
+        setIsProcessing(false);
+      }
+    }
 
     const error = validateImageFile(file);
     if (error) {
-      setValidationError(error);
-      setSelectedFile(null);
-      setPreviewUrl(null);
+      rejectFile(error);
       return;
     }
 
-    setValidationError(null);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
   }
@@ -225,13 +253,14 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
             </div>
           )}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
+            <Button type="button" variant="outline" disabled={isProcessing} onClick={() => inputRef.current?.click()}>
               Cambiar
             </Button>
             <Button
               type="button"
               variant="outline"
               className="text-destructive"
+              disabled={isProcessing}
               onClick={() => setConfirmingDelete(true)}
             >
               <Trash2 className="mr-1.5 h-4 w-4" aria-hidden />
@@ -247,7 +276,14 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
         </div>
       )}
 
-      {!showExisting && !previewUrl && (
+      {isProcessing && (
+        <p role="status" className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden />
+          {PREPARING_PHOTO_MESSAGE}
+        </p>
+      )}
+
+      {!showExisting && !previewUrl && !isProcessing && (
         <ImageDropZone label={config.dropZoneLabel} onClick={() => inputRef.current?.click()} />
       )}
 
@@ -263,7 +299,7 @@ export function MediaUpload({ type, entityId, currentUrl, onUploadSuccess, onDel
             className={`rounded-xl border border-border object-cover ${config.aspectClassName}`}
           />
           <div className="flex gap-2">
-            <Button type="button" onClick={handleUpload} disabled={isUploading}>
+            <Button type="button" onClick={handleUpload} disabled={isUploading || isProcessing}>
               {isUploading ? (
                 <>
                   <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />

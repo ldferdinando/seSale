@@ -70,13 +70,13 @@ export function DateFilter({ filters, onChange }: DateFilterProps) {
     setActivePreset(preset);
     setSelectedDay(undefined);
     setShowCalendar(false);
-    onChange({ ...filters, ...range });
+    onChange({ ...filters, ...range, now: undefined });
   }
 
   function clearDate() {
     setActivePreset(null);
     setSelectedDay(undefined);
-    onChange({ ...filters, dateFrom: undefined, dateTo: undefined });
+    onChange({ ...filters, dateFrom: undefined, dateTo: undefined, now: undefined });
   }
 
   function selectAll() {
@@ -88,7 +88,7 @@ export function DateFilter({ filters, onChange }: DateFilterProps) {
     if (!selectedDay) return;
     const iso = format(selectedDay, "yyyy-MM-dd");
     setActivePreset(null);
-    onChange({ ...filters, dateFrom: iso, dateTo: iso });
+    onChange({ ...filters, dateFrom: iso, dateTo: iso, now: undefined });
     setShowCalendar(false);
   }
 

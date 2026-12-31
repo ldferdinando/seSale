@@ -394,3 +394,21 @@ def test_expiry_cutoff_boundary(
     with Session(engine) as session:
         still_exists = session.get(Event, event_id) is not None
     assert still_exists == (not should_be_expired)
+
+
+def test_night_event_without_date_end_expires_one_day_later(db_file, tmp_path: Path) -> None:
+    """22:00 -> 03:00 sin date_end termina al día siguiente: el 09/12 queda
+    como fin 10/12 (el borde del corte), antes contaba como 09/12."""
+    db_path, engine = db_file
+    with Session(engine) as session:
+        event = _make_event(session, title="Trasnoche", date_end=date(2026, 12, 9), time_end=time(6, 0))
+        event.time = time(1, 0)  # 22:00 ART
+        event.date_end = None
+        session.add(event)
+        session.commit()
+        event_id = event.id
+
+    assert _run(tmp_path, db_path, local_root=tmp_path / "flyers", execute=True) == 0
+
+    with Session(engine) as session:
+        assert session.get(Event, event_id) is not None
