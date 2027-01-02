@@ -68,10 +68,10 @@ async def test_get_categories_no_auth_required(client: AsyncClient):
 # ── GET /api/categories/counts (Etapa 13a) ──────────────────────────────
 
 
-async def test_category_counts_requires_city_id(client: AsyncClient):
+async def test_category_counts_without_city_means_all_cities(client: AsyncClient):
     response = await client.get("/api/categories/counts")
 
-    assert response.status_code == 422
+    assert response.status_code == 200
 
 
 async def test_category_counts_has_entry_per_active_category_all_zero(

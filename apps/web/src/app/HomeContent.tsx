@@ -20,6 +20,7 @@ import { useListReturn } from "@/features/events/hooks/useListReturn";
 import { useEvents } from "@/features/events/hooks/useEvents";
 import type { EventFiltersState } from "@/features/events/types";
 import { useActiveCity } from "@/hooks/useActiveCity";
+import { citiesPhrase } from "@/lib/city-selection";
 
 const EventsMap = dynamic(() => import("@/components/EventsMap").then((m) => m.EventsMap), {
   ssr: false,
@@ -40,7 +41,7 @@ function MapSkeleton() {
 export function HomeContent() {
   const [filters, setFilters] = useState<EventFiltersState>({});
   const [view, setView] = useState<EventView>("lista");
-  const { activeCity } = useActiveCity();
+  const { cityIds, isReady, isAll, selectedCities, cityNames } = useActiveCity();
   const router = useRouter();
   const listRef = useRef<HTMLDivElement>(null);
   // Remonta EventFilters (input de búsqueda, preset de fecha: estado local)
@@ -61,9 +62,9 @@ export function HomeContent() {
     if (changed) scrollToResults(() => listRef.current);
   }
 
-  const effectiveFilters: EventFiltersState = activeCity ? { ...filters, cityId: activeCity.id } : filters;
+  const effectiveFilters: EventFiltersState = { ...filters, cityIds };
 
-  const mapEvents = useEvents(effectiveFilters, { enabled: activeCity !== null && view === "mapa" });
+  const mapEvents = useEvents(effectiveFilters, { enabled: isReady && view === "mapa" });
 
   return (
     <main className="flex flex-col">
@@ -74,7 +75,7 @@ export function HomeContent() {
             ESTÁS EN EL LUGAR CORRECTO, ENTERÁTE!
           </p>
           <h1 className="mb-2.5 text-[clamp(27px,6.8vw,42px)] font-black leading-tight tracking-tight">
-            Todo lo que pasa en <em className="text-primary not-italic">{activeCity?.name ?? "tu ciudad"}</em>,
+            Todo lo que pasa en <em className="text-primary not-italic">{citiesPhrase(selectedCities, isAll)}</em>,
             <br />
             en un solo lugar.
           </h1>
@@ -133,7 +134,7 @@ export function HomeContent() {
         {view === "lista" ? (
           <>
             <div className="px-4 pt-3.5">
-              <EventList filters={effectiveFilters} enabled={activeCity !== null} />
+              <EventList filters={effectiveFilters} enabled={isReady} cityNames={cityNames} />
             </div>
             {/* Etapa 11b — Parte 4: separación visual entre el listado y los
                 banners de abajo (mismo patrón border-t + pt-4 que StatsBar). */}
@@ -143,7 +144,7 @@ export function HomeContent() {
 
             <ShareBanner />
           </>
-        ) : mapEvents.isLoading || !activeCity ? (
+        ) : mapEvents.isLoading || !isReady ? (
           <MapSkeleton />
         ) : (
           <div
@@ -152,7 +153,7 @@ export function HomeContent() {
           >
             <EventsMap
               events={mapEvents.data ?? []}
-              activeCity={activeCity}
+              cities={selectedCities}
               onEventClick={(eventId) => {
                 saveListPosition();
                 router.push(`/eventos/${eventId}`);

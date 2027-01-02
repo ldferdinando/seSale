@@ -1,89 +1,142 @@
 "use client";
 
-import { Check, ChevronRight, LogOut, MapPin, Shield, User } from "lucide-react";
+import { ChevronRight, LogOut, MapPin, Shield, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Logo } from "@/components/Logo";
 import { ThemeToggleButton } from "@/components/layout/ThemeToggleButton";
 import { useCities } from "@/features/auth/hooks/useCities";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLogout } from "@/features/auth/hooks/useLogout";
-import type { City } from "@/features/auth/types";
 import { useActiveCity } from "@/hooks/useActiveCity";
+import { citiesSummary } from "@/lib/city-selection";
 import { cn } from "@/lib/utils";
 
+const OPTION_CLASS =
+  "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm text-foreground hover:bg-surface-5";
+
+function CityOption({ label, checked, onChange }: { label: ReactNode; checked: boolean; onChange: () => void }) {
+  return (
+    <label className={OPTION_CLASS}>
+      <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 flex-shrink-0 accent-[#E91E8C]" />
+      {label}
+    </label>
+  );
+}
+
+/** Selector de una o varias ciudades. "Todas" y las casillas individuales se
+ * excluyen: marcar "Todas" desmarca el resto, marcar una ciudad desmarca
+ * "Todas" y desmarcar la última vuelve a "Todas". */
 function CitySelector() {
-  const { activeCity, isLocating, setActiveCity, resetToDetected } = useActiveCity();
+  const { selectedCities, isAll, isReady, isLocating, toggleCity, selectAll, resetToDetected } = useActiveCity();
   const { data: cities } = useCities();
   const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  if (!activeCity) {
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current?.querySelector("input")?.focus();
+    function closeOnOutsidePress(e: PointerEvent) {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
+  }, [open]);
+
+  if (!isReady) {
     return (
       <div
         data-testid="city-selector-skeleton"
-        className="h-[27px] w-[92px] animate-pulse rounded-full border border-border bg-card"
+        className="h-10 w-[92px] animate-pulse rounded-full border border-border bg-card"
         aria-hidden
       />
     );
   }
 
-  function handleSelect(city: City) {
-    setActiveCity(city);
+  function close() {
     setOpen(false);
-  }
-
-  function handleDetect() {
-    resetToDetected();
-    setOpen(false);
+    buttonRef.current?.focus();
   }
 
   return (
-    <div className="relative">
+    <div
+      ref={containerRef}
+      // En celular el panel ocupa el ancho del nav (no queda cortado según
+      // dónde caiga el botón); desde `sm` cuelga del botón.
+      className="sm:relative"
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") close();
+      }}
+      onBlur={(e) => {
+        // Salir con Tab lo cierra. Sin `relatedTarget` (clic en algo no
+        // enfocable) no se toca: de eso se ocupa el pointerdown de afuera.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center gap-[7px] rounded-full border border-[#E91E8C55] bg-card px-3.5 py-2 text-[13px] font-semibold text-ink-2"
+        aria-haspopup="dialog"
+        className="flex min-h-10 items-center gap-[7px] rounded-full border border-[#E91E8C55] bg-card px-3.5 text-[13px] font-semibold text-ink-2"
       >
         <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden />
-        {activeCity.emoji} {activeCity.name.replace("General", "Gral.")}
+        <span className="sr-only">Ciudades: </span>
+        {selectedCities.length === 1 && !isAll && <span aria-hidden>{selectedCities[0].emoji}</span>}
+        {citiesSummary(selectedCities, isAll)}
         <ChevronRight className={`h-2.5 w-2.5 rotate-90 transition-transform ${open ? "-scale-y-100" : ""}`} aria-hidden />
       </button>
 
       {open && (
         <div
-          role="menu"
-          aria-label="Elegir ciudad"
-          className="absolute right-0 top-[calc(100%+6px)] z-50 min-w-[180px] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+          ref={panelRef}
+          role="dialog"
+          aria-label="Elegir ciudades"
+          className="absolute inset-x-4 top-full z-50 max-h-[60vh] overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-lg sm:inset-x-auto sm:right-0 sm:top-[calc(100%+6px)] sm:min-w-[230px]"
         >
-          {(cities ?? []).map((city) => (
-            <button
-              key={city.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={city.id === activeCity.id}
-              onClick={() => handleSelect(city)}
-              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-foreground hover:bg-surface-5"
-            >
-              <span className="flex items-center gap-1.5">
-                <span aria-hidden>{city.emoji}</span>
-                {city.name}
-              </span>
-              {city.id === activeCity.id && <Check className="h-3.5 w-3.5 text-primary" aria-hidden />}
-            </button>
-          ))}
+          <fieldset>
+            <legend className="sr-only">Ciudades a mostrar</legend>
+            <CityOption label={<span className="font-semibold">Todas las ciudades</span>} checked={isAll} onChange={selectAll} />
+            <div className="my-1 h-px bg-border" />
+            {(cities ?? []).map((city) => (
+              <CityOption
+                key={city.id}
+                label={
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden>{city.emoji}</span>
+                    {city.name}
+                  </span>
+                }
+                checked={!isAll && selectedCities.some((selected) => selected.id === city.id)}
+                onChange={() => toggleCity(city)}
+              />
+            ))}
+          </fieldset>
 
           <div className="my-1 h-px bg-border" />
 
           <button
             type="button"
-            onClick={handleDetect}
+            onClick={() => {
+              resetToDetected();
+              close();
+            }}
             disabled={isLocating}
-            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-sm font-semibold text-primary hover:bg-surface-5 disabled:opacity-60"
+            className="flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-sm font-semibold text-brand-pinkText hover:bg-surface-5 disabled:opacity-60"
           >
             {isLocating ? "📍 Detectando ubicación…" : "📍 Detectar mi ubicación"}
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            className="mt-1 flex min-h-10 w-full items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
+          >
+            Listo
           </button>
         </div>
       )}

@@ -80,6 +80,8 @@ interface EventCardProps {
   event: Event;
   /** Día que se está mirando ("YYYY-MM-DD"), para "Día 2 de 3". Default: hoy. */
   viewDay?: string;
+  /** Solo cuando se listan varias ciudades. */
+  cityName?: string;
 }
 
 // Ancho fijo de la miniatura, en proporción 4:5 (igual que el flyer completo
@@ -90,7 +92,7 @@ interface EventCardProps {
 // nunca la de 1080 que usa EventDetailView para el flyer completo.
 const THUMBNAIL_WIDTH_PX = 64;
 
-export function EventCard({ event, viewDay }: EventCardProps) {
+export function EventCard({ event, viewDay, cityName }: EventCardProps) {
   const now = useNow();
   const ongoing = event.is_active ? ongoingLabel(event, now) : null;
   const dayLabel = multiDayLabel(event, viewDay ?? argentinaTodayIso());
@@ -235,6 +237,15 @@ export function EventCard({ event, viewDay }: EventCardProps) {
                 <MapPin className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden />
                 <span className="truncate">{eventPlaceLabel(event)}</span>
               </span>
+              {/* Aparte del lugar para que no se corte cuando el nombre es largo. */}
+              {cityName && (
+                <span
+                  data-testid="event-card-city"
+                  className="flex-shrink-0 rounded-full bg-surface-5 px-2 py-0.5 text-[11px] font-bold text-ink-2"
+                >
+                  {cityName}
+                </span>
+              )}
             </p>
           </div>
         </CardContent>

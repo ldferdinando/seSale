@@ -29,6 +29,7 @@ from app.models.user import User
 from app.schemas.event import EventCreate, EventUpdate
 from app.schemas.location import LocationCreate
 from app.services.category_catalog_service import get_active_category_keys
+from app.services.city_filter import resolve_public_city_ids
 from app.services.location_service import create_location_from_event_data, get_location_or_404
 from app.services.site_settings_service import get_site_settings
 
@@ -146,7 +147,7 @@ def _local_sort_key(event: Event) -> tuple[date, time]:
 def list_public_events(
     session: Session,
     *,
-    city_id: UUID | None = None,
+    city_ids: list[UUID] | None = None,
     categories: list[str] | None = None,
     moment: str | None = None,
     date_from: date | None = None,
@@ -157,7 +158,8 @@ def list_public_events(
     today: date | None = None,
     now: datetime | None = None,
 ) -> list[Event]:
-    """Eventos visibles al público: approved, activos y no vencidos.
+    """Eventos visibles al público: approved, activos y no vencidos, de
+    ciudades activas (`city_ids=None` = todas, ver `resolve_public_city_ids`).
 
     Orden (siempre, independientemente de los filtros activos) — Etapa
     "publicación libre" quitó la jerarquía por plan que existía en la
@@ -208,8 +210,7 @@ def list_public_events(
         .options(*_EVENT_LOAD_OPTIONS)
     )
 
-    if city_id is not None:
-        stmt = stmt.where(Event.city_id == city_id)
+    stmt = stmt.where(Event.city_id.in_(resolve_public_city_ids(session, city_ids)))
     if location_id is not None:
         stmt = stmt.where(Event.location_id == location_id)
     if categories:

@@ -21,6 +21,7 @@ from app.schemas.location import (
     LocationGastroRead,
     LocationRead,
 )
+from app.services.city_filter import resolve_public_city_ids
 from app.services.gastro_type_catalog_service import get_active_gastro_type_keys
 
 _LOCATION_LOAD_OPTIONS = (selectinload(Location.city),)
@@ -46,18 +47,18 @@ def _to_location_read(location: Location) -> LocationRead:
 def list_public_locations(
     session: Session,
     *,
-    city_id: UUID,
+    city_ids: list[UUID] | None = None,
     search: str | None = None,
     place_type: str | None = None,
 ) -> list[LocationRead]:
-    """Lugares precargados (is_public=True) y activos de una ciudad — selector
+    """Lugares precargados (is_public=True) y activos de las ciudades pedidas — selector
     del formulario de evento. No filtra por is_gastro ni por tipos: un lugar
     sin tipos asignados ("solo venue de eventos") también se puede elegir.
     Orden: verificados primero, luego alfabético."""
     stmt = (
         select(Location)
         .where(
-            Location.city_id == city_id,
+            Location.city_id.in_(resolve_public_city_ids(session, city_ids)),
             Location.is_public == True,  # noqa: E712
             Location.is_active == True,  # noqa: E712
         )
@@ -262,7 +263,7 @@ def _validate_gastro_types_active(session: Session, gastro_types: list[str]) -> 
 def list_public_gastro_places(
     session: Session,
     *,
-    city_id: UUID,
+    city_ids: list[UUID] | None = None,
     gastro_type: str | None = None,
     search: str | None = None,
     has_delivery: bool | None = None,
@@ -272,7 +273,7 @@ def list_public_gastro_places(
     stmt = (
         select(Location)
         .where(
-            Location.city_id == city_id,
+            Location.city_id.in_(resolve_public_city_ids(session, city_ids)),
             Location.is_gastro == True,  # noqa: E712
             Location.is_active == True,  # noqa: E712
             Location.is_public == True,  # noqa: E712

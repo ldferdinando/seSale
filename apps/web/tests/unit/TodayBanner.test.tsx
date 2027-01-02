@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TodayBanner } from "@/features/events/components/TodayBanner";
 import { useActiveCity } from "@/hooks/useActiveCity";
@@ -19,34 +19,37 @@ function renderBanner() {
   return renderWithActiveCity(<TodayBanner onClick={vi.fn()} />);
 }
 
-/** Expone un botón para cambiar a Cipolletti sin pasar por el CitySelector del Navbar. */
+/** Expone botones para cambiar la selección sin pasar por el selector del Navbar. */
 function BannerWithCitySwitch() {
-  const { setActiveCity } = useActiveCity();
+  const { selectAll, toggleCity } = useActiveCity();
+  const cipolletti = {
+    id: CIPOLLETTI_ID,
+    name: "Cipolletti",
+    province: "Río Negro",
+    emoji: "🌆",
+    is_active: true,
+    sort_order: 1,
+    latitude: -38.9333,
+    longitude: -68.0,
+  };
   return (
     <>
       <TodayBanner onClick={vi.fn()} />
-      <button
-        type="button"
-        onClick={() =>
-          setActiveCity({
-            id: CIPOLLETTI_ID,
-            name: "Cipolletti",
-            province: "Río Negro",
-            emoji: "🌆",
-            is_active: true,
-            sort_order: 1,
-            latitude: -38.9333,
-            longitude: -68.0,
-          })
-        }
-      >
-        Cambiar a Cipolletti
+      <button type="button" onClick={selectAll}>
+        Elegir todas
+      </button>
+      <button type="button" onClick={() => toggleCity(cipolletti)}>
+        Marcar Cipolletti
       </button>
     </>
   );
 }
 
 describe("TodayBanner", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   // Etapa 12b — Parte 1: el filtro "¿Qué hay hoy?" ocupa el mismo ancho que
   // los banners wide de arriba (verificado en el navegador: 608px, igual que
   // AdSlots). El <button> es `display:flex` — sin un ancho explícito se
@@ -86,8 +89,30 @@ describe("TodayBanner", () => {
 
     await waitFor(() => expect(screen.getByText("2 planes")).toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "Cambiar a Cipolletti" }));
+    // Desde "Todas", marcar una ciudad deja solo esa.
+    await user.click(screen.getByRole("button", { name: "Elegir todas" }));
+    await user.click(screen.getByRole("button", { name: "Marcar Cipolletti" }));
 
     await waitFor(() => expect(screen.getByText("0 planes")).toBeInTheDocument());
+  });
+
+  it("cuenta y nombra las ciudades elegidas cuando son varias", async () => {
+    const requested: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/api/events`, ({ request }) => {
+        requested.push(new URL(request.url).searchParams.get("city_ids"));
+        return HttpResponse.json([makeEvent()]);
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithActiveCity(<BannerWithCitySwitch />);
+    await screen.findByText("General Roca");
+
+    await user.click(screen.getByRole("button", { name: "Marcar Cipolletti" }));
+    expect(screen.getByText("General Roca y Cipolletti")).toBeInTheDocument();
+    await waitFor(() => expect(requested).toContain(`${GENERAL_ROCA_ID},${CIPOLLETTI_ID}`));
+
+    await user.click(screen.getByRole("button", { name: "Elegir todas" }));
+    expect(screen.getByText("todas las ciudades")).toBeInTheDocument();
   });
 });

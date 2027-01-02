@@ -27,15 +27,16 @@ const GRUPOS: { value: GastroTypeGrupo; label: string; icon: typeof UtensilsCros
  * y otros": suma el selector de grupo Gastronomía | Espacios (setGrupoLug en
  * seSALE.html). */
 export default function LugaresPage() {
-  const { activeCity } = useActiveCity();
+  const { cityIds, isReady, cityNames } = useActiveCity();
   const { slots, isLoading: isLoadingBannersQuery } = useBannerSlots({
-    cityId: activeCity?.id ?? null,
+    cityIds,
+    enabled: isReady,
     section: "gastronomia",
   });
   // Bug reportado (Parte 3): el placeholder "Espacio publicitario
   // disponible" se veía un instante y desaparecía. Causa: `useBannerSlots`
-  // solo se `enabled` con `cityId`, así que mientras la ciudad activa
-  // todavía no resolvió (`activeCity` null, ver ActiveCityContext) la
+  // solo se `enabled` con ciudad, así que mientras la ciudad activa
+  // todavía no resolvió (`isReady` false, ver ActiveCityContext) la
   // query queda deshabilitada e `isLoading` da `false` — con `slots` en su
   // valor por defecto `[]`, el bloque de banners no renderizaba ni skeleton
   // ni placeholder (nada), y recién al terminar la detección pasaba a
@@ -45,7 +46,7 @@ export default function LugaresPage() {
   // Fix: mientras no hay ciudad activa también se considera "cargando", así
   // el skeleton se muestra desde el primer render y el placeholder queda
   // fijo apenas hay datos, sin ningún estado intermedio en blanco.
-  const isLoadingBanners = !activeCity || isLoadingBannersQuery;
+  const isLoadingBanners = !isReady || isLoadingBannersQuery;
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -58,11 +59,12 @@ export default function LugaresPage() {
   }, [search]);
 
   const { places: allPlaces, isLoading: isLoadingPlacesQuery } = useGastroPlaces({
-    cityId: activeCity?.id ?? null,
+    cityIds,
+    enabled: isReady,
     gastroType,
     search: debouncedSearch,
   });
-  const isLoadingPlaces = !activeCity || isLoadingPlacesQuery;
+  const isLoadingPlaces = !isReady || isLoadingPlacesQuery;
 
   // Con "Todos" (gastroType null) el fetch trae lugares de ambos grupos —
   // se filtran acá por el grupo activo (mismo criterio que TIPO_GRUPO/
@@ -190,7 +192,7 @@ export default function LugaresPage() {
             <p className="text-sm font-bold text-ink-3">No hay lugares en esta categoría todavía</p>
           </div>
         ) : (
-          places.map((place) => <GastroPlaceCard key={place.id} place={place} />)
+          places.map((place) => <GastroPlaceCard key={place.id} place={place} showCity={cityNames !== undefined} />)
         )}
       </div>
 

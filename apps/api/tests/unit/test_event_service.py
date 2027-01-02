@@ -203,7 +203,7 @@ def test_filters_by_city_id(session, organizer, location):
     _make_event(session, city=city_a, organizer=organizer, location=location, title="roca-event")
     _make_event(session, city=city_b, organizer=organizer, location=location, title="cipo-event")
 
-    result = list_public_events(session, city_id=city_b.id, today=TODAY)
+    result = list_public_events(session, city_ids=[city_b.id], today=TODAY)
 
     assert [e.title for e in result] == ["cipo-event"]
 

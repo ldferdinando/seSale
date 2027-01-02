@@ -170,6 +170,6 @@ def test_category_and_place_counts_include_ongoing_events(session, city, locatio
 
     for now, expected in [(_art(SUNDAY, 1), 1), (_art(SUNDAY, 3), 0)]:
         with patch("app.services.category_catalog_service.argentina_now", return_value=now):
-            assert count_future_events_by_category(session, city.id).get("musica", 0) == expected
+            assert count_future_events_by_category(session, [city.id]).get("musica", 0) == expected
         with patch("app.services.location_service.argentina_now", return_value=now):
             assert _gastro_event_counts(session, [location.id]).get(location.id, 0) == expected

@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Navbar } from "@/components/layout/Navbar";
 import { AuthProvider } from "@/features/auth/components/AuthProvider";
+import { CityUrlSync } from "@/features/cities/components/CityUrlSync";
 import { ActiveCityProvider } from "@/features/cities/context/ActiveCityContext";
 import { ThemeProvider } from "@/features/theme/context/ThemeContext";
 import { QueryProvider } from "@/lib/query-client";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ThemeProvider>
             <AuthProvider>
               <ActiveCityProvider>
+                <CityUrlSync />
                 <Navbar />
                 <AppShell>{children}</AppShell>
                 <BottomNav />

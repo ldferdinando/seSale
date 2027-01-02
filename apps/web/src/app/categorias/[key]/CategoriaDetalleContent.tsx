@@ -15,6 +15,7 @@ import { useListReturn } from "@/features/events/hooks/useListReturn";
 import { chipFiltersChanged, scrollToResults } from "@/features/events/lib/scrollToResults";
 import type { Category, EventFiltersState } from "@/features/events/types";
 import { useActiveCity } from "@/hooks/useActiveCity";
+import { citiesPhrase } from "@/lib/city-selection";
 import { useBannerSlots } from "@/hooks/useBannerSlots";
 import { cn } from "@/lib/utils";
 
@@ -22,12 +23,12 @@ interface CategoriaDetalleContentProps {
   category: Category;
 }
 
-function CategoriaVacia({ categoryName, cityName }: { categoryName: string; cityName?: string }) {
+function CategoriaVacia({ categoryName, citiesText }: { categoryName: string; citiesText: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-surface-4 bg-surface-2 px-6 py-16 text-center">
       <CalendarX className="h-9 w-9 text-ink-5" aria-hidden />
       <p className="text-sm font-bold text-ink-3">
-        No hay eventos de {categoryName} en {cityName ?? "tu ciudad"} por ahora.
+        No hay eventos de {categoryName} en {citiesText} por ahora.
       </p>
       <p className="text-xs text-ink-4">Revisá otras categorías o volvé pronto.</p>
       <Link
@@ -48,7 +49,8 @@ function CategoriaVacia({ categoryName, cityName }: { categoryName: string; city
  * ningún filtro elegido (igual que verCat(): "Elegí un filtro para ver los
  * eventos" — antes de elegir, se muestra la publicidad de la categoría). */
 export function CategoriaDetalleContent({ category }: CategoriaDetalleContentProps) {
-  const { activeCity } = useActiveCity();
+  const { cityIds, isReady, isAll, selectedCities, cityNames } = useActiveCity();
+  const citiesText = citiesPhrase(selectedCities, isAll);
   const [filters, setFilters] = useState<EventFiltersState>({});
   const resultsRef = useRef<HTMLDivElement>(null);
   // Remonta DateFilter (preset activo: estado local) al restaurar filtros
@@ -67,10 +69,8 @@ export function CategoriaDetalleContent({ category }: CategoriaDetalleContentPro
     if (changed) scrollToResults(() => resultsRef.current);
   }
 
-  const cityId = activeCity?.id ?? null;
-
-  const wideBanners = useBannerSlots({ cityId, section: "categoria-wide", category_key: category.key });
-  const gridBanners = useBannerSlots({ cityId, section: "categoria-grid", category_key: category.key });
+  const wideBanners = useBannerSlots({ cityIds, enabled: isReady, section: "categoria-wide", category_key: category.key });
+  const gridBanners = useBannerSlots({ cityIds, enabled: isReady, section: "categoria-grid", category_key: category.key });
   const gridPool = useMemo(() => gridBanners.slots.flatMap((slot) => slot.items), [gridBanners.slots]);
   const gridRotationIntervalSeconds = gridBanners.slots[0]?.rotation_interval_seconds ?? 5;
 
@@ -82,7 +82,7 @@ export function CategoriaDetalleContent({ category }: CategoriaDetalleContentPro
   const effectiveFilters: EventFiltersState = {
     ...filters,
     category: category.key,
-    cityId: activeCity?.id,
+    cityIds,
   };
 
   return (
@@ -93,7 +93,7 @@ export function CategoriaDetalleContent({ category }: CategoriaDetalleContentPro
           {category.name}
         </h1>
         <p className="text-sm text-ink-4">
-          Eventos de {category.name} en {activeCity?.name ?? "tu ciudad"}
+          Eventos de {category.name} en {citiesText}
         </p>
       </header>
 
@@ -182,13 +182,14 @@ export function CategoriaDetalleContent({ category }: CategoriaDetalleContentPro
         ) : (
           <EventList
             filters={effectiveFilters}
-            enabled={activeCity !== null}
+            enabled={isReady}
+            cityNames={cityNames}
             // Con filtros aplicados se usa la leyenda por defecto de EventList
             // ("Aún no se registran eventos", igual que Home); sin filtros se
             // mantiene la card con CTA a otras categorías.
             emptyState={
               hasActiveFilters ? undefined : (
-                <CategoriaVacia categoryName={category.name} cityName={activeCity?.name} />
+                <CategoriaVacia categoryName={category.name} citiesText={citiesText} />
               )
             }
           />

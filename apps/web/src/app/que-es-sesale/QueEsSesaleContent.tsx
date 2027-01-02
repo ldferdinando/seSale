@@ -255,7 +255,7 @@ export function QueEsSesaleContent() {
             iconClassName="bg-primary/15 text-primary"
             step="Paso 1"
             title="Abrís seSALE"
-            description="Detectamos tu ciudad automáticamente o la elegís vos. Solo ves lo que pasa cerca tuyo."
+            description="Detectamos tu ciudad automáticamente, o elegís vos una, varias o todas."
           />
           <Step
             icon={SlidersHorizontal}

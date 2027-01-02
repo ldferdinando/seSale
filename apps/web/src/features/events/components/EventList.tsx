@@ -16,12 +16,15 @@ interface EventListProps {
   /** Etapa 13a — estado vacío custom (ej. la página de categoría muestra una
    * card con CTA). Si no viene, se usa el texto por defecto. */
   emptyState?: ReactNode;
+  /** Nombre de ciudad por id: viene cuando hay más de una ciudad en juego y
+   * cada fila tiene que decir de cuál es. */
+  cityNames?: Record<string, string>;
 }
 
 /** Leyenda de "sin resultados" (Home y categoría detalle con filtros). */
 export const EMPTY_EVENTS_MESSAGE = "Aún no se registran eventos";
 
-export function EventList({ filters, enabled = true, emptyState }: EventListProps) {
+export function EventList({ filters, enabled = true, emptyState, cityNames }: EventListProps) {
   const { data, isLoading, isError } = useEvents(filters, { enabled });
   const sortedEvents = useMemo(() => sortEventsForAgenda(data ?? []), [data]);
   // Mirando un día puntual, "Día 2 de 3" se cuenta desde ese día.
@@ -61,7 +64,7 @@ export function EventList({ filters, enabled = true, emptyState }: EventListProp
   return (
     <div className="flex flex-col gap-3">
       {sortedEvents.map((event) => (
-        <EventCard key={event.id} event={event} viewDay={viewDay} />
+        <EventCard key={event.id} event={event} viewDay={viewDay} cityName={cityNames?.[event.city_id]} />
       ))}
     </div>
   );

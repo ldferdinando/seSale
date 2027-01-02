@@ -4,6 +4,7 @@ ABM de AdItem, subida de imagen y reorder. Ver ARCHITECTURE.md (sección
 """
 
 from datetime import date, datetime, timezone
+from itertools import groupby, zip_longest
 from uuid import UUID
 
 from sqlalchemy.orm import selectinload
@@ -24,6 +25,7 @@ from app.schemas.ad_slot import (
     AdSlotRead,
     AdSlotUpdate,
 )
+from app.services.city_filter import resolve_public_city_ids
 
 _ITEM_LOAD_OPTIONS = (selectinload(AdSlot.items).selectinload(AdItem.user),)
 
@@ -124,10 +126,16 @@ def _is_current(item: AdItem, today: date) -> bool:
 
 
 def list_public_ad_slots(
-    session: Session, *, city_id: UUID, section: str, category_key: str | None = None
+    session: Session, *, city_ids: list[UUID] | None = None, section: str, category_key: str | None = None
 ) -> list[AdSlotRead]:
-    """AdSlot de una ciudad/sección con sus AdItem vigentes anidados (items=[]
-    si no hay ninguno vigente — el frontend muestra el placeholder).
+    """AdSlot de las ciudades pedidas (`None` = todas las activas) para una
+    sección, con sus AdItem vigentes anidados (items=[] si no hay ninguno
+    vigente — el frontend muestra el placeholder).
+
+    Con varias ciudades sale un slot por posición: las piezas se intercalan
+    (la primera de cada ciudad, después la segunda, …) para que rote de una
+    ciudad a otra. La configuración de rotación es la del primer slot con
+    piezas, por `sort_order` de ciudad.
 
     `category_key` solo tiene efecto real para section="categoria-wide"/
     "categoria-grid" (las demás secciones siempre tienen category_key=NULL);
@@ -135,20 +143,26 @@ def list_public_ad_slots(
     viene, se listan los de esa categoría puntual. Sin slots para ese key:
     lista vacía, no error."""
     today = datetime.now(timezone.utc).date()
+    cities = resolve_public_city_ids(session, city_ids)
+    city_rank = {city_id: rank for rank, city_id in enumerate(cities)}
     stmt = (
         select(AdSlot)
-        .where(AdSlot.city_id == city_id, AdSlot.section == section, AdSlot.is_active == True)  # noqa: E712
+        .where(AdSlot.city_id.in_(cities), AdSlot.section == section, AdSlot.is_active == True)  # noqa: E712
         .options(*_ITEM_LOAD_OPTIONS)
-        .order_by(AdSlot.slot_position.asc())
     )
     stmt = _apply_category_filter(stmt, category_key)
-    slots = session.exec(stmt).all()
+    slots = sorted(session.exec(stmt).all(), key=lambda s: (s.slot_position, city_rank[s.city_id]))
 
     result: list[AdSlotRead] = []
-    for slot in slots:
-        current_items = sorted(
-            (item for item in slot.items if _is_current(item, today)),
-            key=lambda item: item.display_order,
+    for _, group in groupby(slots, key=lambda s: s.slot_position):
+        position_slots = list(group)
+        current_by_slot = [
+            sorted((item for item in slot.items if _is_current(item, today)), key=lambda item: item.display_order)
+            for slot in position_slots
+        ]
+        slot = next(
+            (s for s, items in zip(position_slots, current_by_slot) if items),
+            position_slots[0],
         )
         result.append(
             AdSlotRead(
@@ -160,7 +174,12 @@ def list_public_ad_slots(
                 rotation_mode=slot.rotation_mode,
                 rotation_interval_seconds=slot.rotation_interval_seconds,
                 is_active=slot.is_active,
-                items=[_to_public_item_read(item) for item in current_items],
+                items=[
+                    _to_public_item_read(item)
+                    for round_ in zip_longest(*current_by_slot)
+                    for item in round_
+                    if item is not None
+                ],
             )
         )
     return result

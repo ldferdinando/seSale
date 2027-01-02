@@ -1302,10 +1302,25 @@ POST   /api/auth/refresh               Renueva el access_token (lee la cookie, l
 POST   /api/auth/logout                Invalida el refresh_token (requiere estar autenticado)
 ```
 
+### Filtro de ciudad en los endpoints públicos
+
+`GET /api/events`, `/api/ads`, `/api/gastro`, `/api/locations` y
+`/api/categories/counts` comparten el mismo filtro (`core/deps.py::get_city_ids`
++ `services/city_filter.py::resolve_public_city_ids`):
+
+- `city_ids`: repetido (`?city_ids=a&city_ids=b`) o separado por comas.
+- `city_id`: la forma de una sola ciudad, que siguen usando las pestañas y PWA
+  viejas (y el frontend cuando hay una sola elegida). Si llegan los dos, se
+  suman.
+- Sin ninguno = "Todas": solo las ciudades activas.
+- Ids inexistentes o de ciudades inactivas se ignoran; si no queda ninguno, la
+  respuesta es vacía (nunca "Todas").
+- Un id que no es UUID, o más de 50, responde 422.
+
 ### Eventos (`/api/events`)
 ```
 GET    /api/events                     Listar eventos aprobados y activos      ✓ Etapa 6.5
-                                       Filtros: city_id, category (repetible:
+                                       Filtros: ciudad (ver arriba), category (repetible:
                                                 ?category=a&category=b es OR),
                                                 moment (diurno|nocturno, JOIN
                                                 con event_moments — un evento
@@ -1553,7 +1568,7 @@ PATCH  /api/admin/cities/{id}/sort-order  Body: { sort_order: int >= 0 }.
 
 ### Ubicaciones (`/api/locations`) ✓ Etapa 7b
 ```
-GET    /api/locations                  Público. Requiere city_id. Filtros:
+GET    /api/locations                  Público. Ciudad (ver "Filtro de ciudad"). Filtros:
                                        search (name/address), place_type.
                                        Solo is_public=True. Orden:
                                        is_verified=True primero, luego name ASC
@@ -1597,7 +1612,7 @@ Reusa la tabla `Location` (`is_gastro=True`) — no hay tabla nueva. Ver
 sección 3 (`locations`/`location_gastro_types`).
 
 ```
-GET    /api/gastro                     Público. Requiere city_id. Filtros:
+GET    /api/gastro                     Público. Ciudad (ver "Filtro de ciudad"). Filtros:
                                        gastro_type (OR contra
                                        location_gastro_types), search
                                        (name/description), has_delivery,
@@ -1680,8 +1695,8 @@ como `BackgroundTask` en `GET /api/gastro`
 GET    /api/categories                 Público. Solo is_active=True.
                                        Orden: sort_order ASC, luego name ASC
 
-GET    /api/categories/counts          Público. Query: city_id (requerido,
-                                       422 si falta). Response: dict
+GET    /api/categories/counts          Público. Ciudad (ver "Filtro de
+                                       ciudad"; suma las pedidas). Response: dict
                                        {key: count} con una entrada por
                                        categoría activa (0 incluido). Cuenta
                                        eventos status=approved, is_active=True
@@ -1847,7 +1862,10 @@ PATCH  /api/admin/reports/{id}/status  Admin. Body: { status: "reviewed"|"dismis
 
 ### Banners (`/api/ads`, `/api/admin`) ✓ Etapa 8d (+ Etapa 13b)
 ```
-GET    /api/ads                          Público. Params: city_id (requerido),
+GET    /api/ads                          Público. Params: ciudad (ver "Filtro de
+                                         ciudad"; con varias se devuelve un slot
+                                         por posición con las piezas de todas,
+                                         intercaladas),
                                          section (requerido, "eventos" |
                                          "eventos-grid" | "gastronomia" |
                                          "categoria-wide" | "categoria-grid"),

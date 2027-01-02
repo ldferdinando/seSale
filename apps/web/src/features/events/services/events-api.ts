@@ -14,11 +14,12 @@ import type {
   EventUpdateInput,
   FlyerStatus,
 } from "@/features/events/types";
+import { cityQueryParams } from "@/lib/city-selection";
 import { localTimeToUtc } from "@/lib/date-helpers";
 
 export async function fetchEvents(filters: EventFiltersState): Promise<Event[]> {
   return apiGet<Event[]>("/api/events", {
-    city_id: filters.cityId,
+    ...cityQueryParams(filters.cityIds),
     category: filters.category,
     moment: filters.moment,
     date_from: filters.dateFrom,

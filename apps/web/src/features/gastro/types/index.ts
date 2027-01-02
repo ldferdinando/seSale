@@ -64,7 +64,8 @@ export interface GastroPlace {
 }
 
 export interface GastroPlaceFilters {
-  city_id: string;
+  /** Sin especificar = todas las ciudades. */
+  city_ids?: string[];
   gastro_type?: string;
   search?: string;
   has_delivery?: boolean;

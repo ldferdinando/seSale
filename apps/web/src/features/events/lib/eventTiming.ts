@@ -61,3 +61,24 @@ export function multiDayLabel(event: Pick<Event, "date" | "last_day">, day: stri
   if (day < event.date || day > event.last_day) return `${total} días`;
   return `Día ${differenceInCalendarDays(parseISO(day), parseISO(event.date)) + 1} de ${total}`;
 }
+
+/** Desde esta hora se sugiere cargar la hora de fin (alta y edición). */
+export const LATE_START_TIME = "20:00";
+/** Un cruce de medianoche más largo que esto suele ser un error de tipeo. */
+export const LONG_OVERNIGHT_MINUTES = 12 * 60;
+
+/** Duración de un evento "HH:mm" → "HH:mm" que termina al día siguiente. */
+export function overnightDurationMinutes(time: string, timeEnd: string): number {
+  const toMinutes = (value: string) => {
+    const [hours, minutes] = value.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  return 24 * 60 - toMinutes(time) + toMinutes(timeEnd);
+}
+
+/** "21 horas", "20 horas y 30 minutos". */
+export function durationLabel(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes ? `${hours} horas y ${minutes} minutos` : `${hours} horas`;
+}

@@ -15,10 +15,9 @@ import { useActiveCity } from "@/hooks/useActiveCity";
  * listado — ver AdSlotsGrid más abajo, usado aparte en app/page.tsx
  * (feedback de QA manual: quedaban pegados a los carruseles). */
 export function AdSlots() {
-  const { activeCity } = useActiveCity();
-  const cityId = activeCity?.id ?? null;
+  const { cityIds, isReady } = useActiveCity();
 
-  const wide = useBannerSlots({ cityId, section: "eventos" });
+  const wide = useBannerSlots({ cityIds, enabled: isReady, section: "eventos" });
 
   return (
     <div className="px-4 pt-3.5">
@@ -48,10 +47,9 @@ export function AdSlots() {
  * forman un pool único; siempre se muestran 2 al azar, rotando el par cada
  * rotation_interval_seconds — ver AdGridPool. */
 export function AdSlotsGrid() {
-  const { activeCity } = useActiveCity();
-  const cityId = activeCity?.id ?? null;
+  const { cityIds, isReady } = useActiveCity();
 
-  const grid = useBannerSlots({ cityId, section: "eventos-grid" });
+  const grid = useBannerSlots({ cityIds, enabled: isReady, section: "eventos-grid" });
 
   const pool = useMemo(() => grid.slots.flatMap((slot) => slot.items), [grid.slots]);
   const rotationIntervalSeconds = grid.slots[0]?.rotation_interval_seconds ?? 5;

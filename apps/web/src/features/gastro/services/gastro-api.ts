@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostFile, apiPut } from "@/lib/api-client";
+import { cityQueryParams } from "@/lib/city-selection";
 import type {
   GastroPlace,
   GastroPlaceFilters,
@@ -18,7 +19,7 @@ export async function fetchGastroTypes(): Promise<GastroType[]> {
 
 export async function fetchGastroPlaces(filters: GastroPlaceFilters): Promise<GastroPlace[]> {
   return apiGet<GastroPlace[]>("/api/gastro", {
-    city_id: filters.city_id,
+    ...cityQueryParams(filters.city_ids),
     gastro_type: filters.gastro_type,
     search: filters.search,
     has_delivery: filters.has_delivery !== undefined ? String(filters.has_delivery) : undefined,

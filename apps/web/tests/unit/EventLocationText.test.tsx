@@ -240,7 +240,7 @@ describe("EventsMap — dirección libre", () => {
       location: { ...MOCK_EVENT_LOCATION, latitude: -39.03, longitude: -67.58 },
     });
     const { container } = render(
-      <EventsMap events={[{ ...textEvent(), id: "e1" }, withCoords]} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={[{ ...textEvent(), id: "e1" }, withCoords]} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     expect(container.querySelectorAll(".leaflet-marker-icon").length).toBe(1);

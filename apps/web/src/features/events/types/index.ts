@@ -145,7 +145,8 @@ export type EventMoment = "diurno" | "nocturno";
 export type TicketTypeFilter = "gratis" | "pago";
 
 export interface EventFiltersState {
-  cityId?: string;
+  /** Sin especificar = todas las ciudades. */
+  cityIds?: string[];
   category?: string;
   dateFrom?: string;
   dateTo?: string;

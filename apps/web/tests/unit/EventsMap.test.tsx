@@ -37,7 +37,7 @@ describe("EventsMap", () => {
 
   it("renders without errors", () => {
     const { container } = render(
-      <EventsMap events={[]} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={[]} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     expect(container.querySelector(".leaflet-container")).not.toBeNull();
@@ -49,7 +49,7 @@ describe("EventsMap", () => {
       eventWithCoords({ id: "e2", plan: "dest" }),
     ];
     const { container } = render(
-      <EventsMap events={events} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={events} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     expect(container.querySelectorAll(".leaflet-marker-icon").length).toBe(2);
@@ -60,7 +60,7 @@ describe("EventsMap", () => {
     const withCoords = eventWithCoords({ id: "e2" });
 
     const { container } = render(
-      <EventsMap events={[withoutCoords, withCoords]} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={[withoutCoords, withCoords]} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     expect(container.querySelectorAll(".leaflet-marker-icon").length).toBe(1);
@@ -73,7 +73,7 @@ describe("EventsMap", () => {
       eventWithCoords({ id: "e3", plan: "gratis" }),
     ];
     const { container } = render(
-      <EventsMap events={events} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={events} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     const icons = Array.from(container.querySelectorAll<HTMLElement>(".leaflet-marker-icon"));
@@ -85,7 +85,7 @@ describe("EventsMap", () => {
 
   it("renders teardrop-shaped pins (svg path), not plain circles", () => {
     const { container } = render(
-      <EventsMap events={[eventWithCoords({ id: "e1", plan: "pro" })]} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={[eventWithCoords({ id: "e1", plan: "pro" })]} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     const icon = container.querySelector(".leaflet-marker-icon");
@@ -96,7 +96,7 @@ describe("EventsMap", () => {
 
   it("anchors the pin tip (iconAnchor = [width/2, height]) at the event coordinates", () => {
     const { container } = render(
-      <EventsMap events={[eventWithCoords({ id: "e1", plan: "pro" })]} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={[eventWithCoords({ id: "e1", plan: "pro" })]} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     // Leaflet aplica el iconAnchor como margen negativo sobre el icono.
@@ -109,7 +109,7 @@ describe("EventsMap", () => {
   it("clicking a marker opens a popup with the title and a link to the event", async () => {
     const event = eventWithCoords({ id: "e1", title: "Noche de Jazz" });
     const { container } = render(
-      <EventsMap events={[event]} activeCity={activeCity} onEventClick={() => {}} />,
+      <EventsMap events={[event]} cities={[activeCity]} onEventClick={() => {}} />,
     );
 
     const marker = container.querySelector<HTMLElement>(".leaflet-marker-icon");
@@ -123,7 +123,7 @@ describe("EventsMap", () => {
     const event = eventWithCoords({ id: "e1", title: "Noche de Jazz" });
     const onEventClick = vi.fn();
     const { container } = render(
-      <EventsMap events={[event]} activeCity={activeCity} onEventClick={onEventClick} />,
+      <EventsMap events={[event]} cities={[activeCity]} onEventClick={onEventClick} />,
     );
 
     const marker = container.querySelector<HTMLElement>(".leaflet-marker-icon");
@@ -138,7 +138,7 @@ describe("EventsMap", () => {
   it("the 'Cerca mío' button calls requestUserLocation", async () => {
     vi.mocked(requestUserLocation).mockResolvedValue(null);
 
-    render(<EventsMap events={[]} activeCity={activeCity} onEventClick={() => {}} />);
+    render(<EventsMap events={[]} cities={[activeCity]} onEventClick={() => {}} />);
     screen.getByText("Cerca mío").click();
 
     await waitFor(() => expect(requestUserLocation).toHaveBeenCalledTimes(1));
@@ -147,7 +147,7 @@ describe("EventsMap", () => {
   it("does not move the map center when requestUserLocation resolves to null", async () => {
     vi.mocked(requestUserLocation).mockResolvedValue(null);
 
-    render(<EventsMap events={[]} activeCity={activeCity} onEventClick={() => {}} />);
+    render(<EventsMap events={[]} cities={[activeCity]} onEventClick={() => {}} />);
     screen.getByText("Cerca mío").click();
 
     await waitFor(() => expect(requestUserLocation).toHaveBeenCalledTimes(1));

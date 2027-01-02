@@ -45,6 +45,12 @@ import { FlyerPicker } from "@/features/events/components/FlyerPicker";
 import { OrganizerPicker } from "@/features/events/components/OrganizerPicker";
 import { TimePicker } from "@/features/events/components/TimePicker";
 import { useUpdateEvent } from "@/features/events/hooks/useUpdateEvent";
+import {
+  LATE_START_TIME,
+  LONG_OVERNIGHT_MINUTES,
+  durationLabel,
+  overnightDurationMinutes,
+} from "@/features/events/lib/eventTiming";
 import { eventFormSchema, type EventFormValues } from "@/features/events/schemas/event-schema";
 import type { Event, EventCreateInput, PriceMode, TicketType } from "@/features/events/types";
 import { useActiveCity } from "@/hooks/useActiveCity";
@@ -320,7 +326,47 @@ export function EventForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateValue, timeValue, timeEndValue]);
 
+  // Fin al día siguiente y más de 12 h: casi siempre es un error de tipeo
+  // (21:00 → 18:00), así que se pide confirmación antes de seguir. `key`
+  // ata la pregunta a esos horarios: si cambian, deja de aplicar.
+  const [longDuration, setLongDuration] = useState<{ key: string; minutes: number } | null>(null);
+  const confirmedDuration = useRef<string | null>(null);
+  const fixDurationRef = useRef<HTMLButtonElement>(null);
+  const spanKey = `${dateValue}|${timeValue}|${dateEndValue}|${timeEndValue}`;
+  const askLongDuration = longDuration !== null && longDuration.key === spanKey;
+
+  useEffect(() => {
+    if (askLongDuration) fixDurationRef.current?.focus();
+  }, [askLongDuration, longDuration]);
+
+  /** `true` si hay que frenar el envío y preguntar. */
+  function needsDurationConfirmation(values: EventFormValues): boolean {
+    const { date, time, date_end: dateEnd, time_end: timeEnd } = values;
+    if (!timeEnd || timeEnd > time || dateEnd !== addDaysIso(date, 1)) return false;
+    const minutes = overnightDurationMinutes(time, timeEnd);
+    if (minutes <= LONG_OVERNIGHT_MINUTES) return false;
+    // En una edición, unos horarios que ya estaban guardados no se repreguntan.
+    const unchanged =
+      mode === "edit" &&
+      initialValues?.date === date &&
+      initialValues.time === time &&
+      initialValues.date_end === dateEnd &&
+      initialValues.time_end === timeEnd;
+    const key = `${date}|${time}|${dateEnd}|${timeEnd}`;
+    if (unchanged || confirmedDuration.current === key) return false;
+    setLongDuration({ key, minutes });
+    return true;
+  }
+
+  function confirmLongDuration() {
+    confirmedDuration.current = longDuration?.key ?? null;
+    setLongDuration(null);
+    void handleSubmit(onSubmit)();
+  }
+
   async function onSubmit(values: EventFormValues) {
+    if (needsDurationConfirmation(values)) return;
+
     const payload: EventCreateInput = {
       title: values.title,
       description: values.description || undefined,
@@ -520,6 +566,14 @@ export function EventForm({
           <FieldError message={errors.time_end?.message} />
         </div>
       </div>
+
+      {/* Aviso suave, no bloquea: la hora de fin sigue siendo opcional. */}
+      {timeValue >= LATE_START_TIME && !timeEndValue && (
+        <p role="status" data-testid="time-end-hint" className="-mt-3 flex items-start gap-1.5 text-xs text-ink-3">
+          <Info className="mt-px h-3.5 w-3.5 flex-shrink-0 text-primary" aria-hidden />
+          ¿A qué hora termina? Así lo seguimos mostrando mientras dure.
+        </p>
+      )}
 
       <div className="flex flex-col gap-1">
         <FieldLabel icon={MapPin}>Ciudad del evento</FieldLabel>
@@ -761,6 +815,29 @@ export function EventForm({
         <p className="text-sm text-destructive">
           {updateEvent.error instanceof ApiError ? updateEvent.error.message : "No pudimos guardar el evento."}
         </p>
+      )}
+
+      {askLongDuration && (
+        <div
+          role="alertdialog"
+          aria-labelledby="long-duration-question"
+          className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4"
+        >
+          <p id="long-duration-question" className="text-sm font-bold text-foreground">
+            ¿El evento dura {durationLabel(longDuration.minutes)}?
+          </p>
+          <p className="text-xs text-ink-3">
+            Empieza a las {timeValue} y termina a las {timeEndValue} del día siguiente.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={fixDurationRef} type="button" variant="outline" onClick={() => setLongDuration(null)}>
+              Corregir la hora
+            </Button>
+            <Button type="button" onClick={confirmLongDuration}>
+              Sí, dura {durationLabel(longDuration.minutes)}
+            </Button>
+          </div>
+        </div>
       )}
 
       <Button

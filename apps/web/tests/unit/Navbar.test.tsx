@@ -99,30 +99,88 @@ describe("Navbar", () => {
     expect(screen.queryByTestId("city-selector-skeleton")).not.toBeInTheDocument();
   });
 
-  it("opens the dropdown with active cities and marks the current one", async () => {
+  const ROCA_ID = "22222222-2222-2222-2222-222222222222";
+  const CIPO_ID = "cccccccc-cccc-4ccc-cccc-cccccccccccc";
+
+  async function openSelector(name: RegExp = /Gral\. Roca/) {
     const user = userEvent.setup();
     renderWithClient(<Navbar />);
+    const button = await screen.findByRole("button", { name });
+    await user.click(button);
+    const dialog = screen.getByRole("dialog", { name: "Elegir ciudades" });
+    const box = (label: RegExp) => within(dialog).getByRole("checkbox", { name: label });
+    return { user, button, dialog, box };
+  }
 
-    const cityButton = await screen.findByRole("button", { name: /Gral\. Roca/ });
-    await user.click(cityButton);
+  it("abre casillas con 'Todas' y cada ciudad activa, marcando la actual", async () => {
+    const { button, box } = await openSelector();
 
-    const menu = screen.getByRole("menu", { name: "Elegir ciudad" });
-    const rocaOption = within(menu).getByRole("menuitemradio", { name: /General Roca/ });
-    const cipoOption = within(menu).getByRole("menuitemradio", { name: /Cipolletti/ });
-    expect(rocaOption).toHaveAttribute("aria-checked", "true");
-    expect(cipoOption).toHaveAttribute("aria-checked", "false");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(button).toHaveAccessibleName("Ciudades: Gral. Roca");
+    expect(box(/Todas las ciudades/)).not.toBeChecked();
+    expect(box(/General Roca/)).toBeChecked();
+    expect(box(/Cipolletti/)).not.toBeChecked();
+    // El foco entra al panel para usarlo con teclado.
+    expect(box(/Todas las ciudades/)).toHaveFocus();
   });
 
-  it("changes the active city when an option is picked from the dropdown", async () => {
-    const user = userEvent.setup();
-    renderWithClient(<Navbar />);
+  it("suma ciudades sin cerrar el panel y resume la selección en el botón", async () => {
+    const { user, button, box } = await openSelector();
 
-    const cityButton = await screen.findByRole("button", { name: /Gral\. Roca/ });
-    await user.click(cityButton);
-    await user.click(screen.getByRole("menuitemradio", { name: /Cipolletti/ }));
+    await user.click(box(/Cipolletti/));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: /Cipolletti/ })).toBeInTheDocument());
-    expect(window.localStorage.getItem("sesale_selected_city_id")).toBe("cccccccc-cccc-4ccc-cccc-cccccccccccc");
+    expect(box(/General Roca/)).toBeChecked();
+    expect(box(/Cipolletti/)).toBeChecked();
+    expect(button).toHaveAccessibleName("Ciudades: Roca + 1");
+    expect(JSON.parse(window.localStorage.getItem("sesale_selected_city_ids") as string)).toEqual([ROCA_ID, CIPO_ID]);
+  });
+
+  it("'Todas' desmarca el resto; marcar una ciudad desmarca 'Todas'", async () => {
+    const { user, button, box } = await openSelector();
+
+    await user.click(box(/Todas las ciudades/));
+    expect(box(/Todas las ciudades/)).toBeChecked();
+    expect(box(/General Roca/)).not.toBeChecked();
+    expect(box(/Cipolletti/)).not.toBeChecked();
+    expect(button).toHaveAccessibleName("Ciudades: Todas las ciudades");
+
+    await user.click(box(/Cipolletti/));
+    expect(box(/Todas las ciudades/)).not.toBeChecked();
+    expect(button).toHaveAccessibleName("Ciudades: Cipolletti");
+    expect(window.localStorage.getItem("sesale_selected_city_id")).toBe(CIPO_ID);
+  });
+
+  it("desmarcar la última ciudad vuelve a 'Todas'", async () => {
+    const { user, box } = await openSelector();
+
+    await user.click(box(/General Roca/));
+
+    expect(box(/Todas las ciudades/)).toBeChecked();
+  });
+
+  it("se maneja con teclado: espacio marca, Escape cierra y devuelve el foco", async () => {
+    const { user, button, box } = await openSelector();
+
+    await user.tab();
+    await user.tab();
+    expect(box(/Cipolletti/)).toHaveFocus();
+    await user.keyboard(" ");
+    expect(box(/Cipolletti/)).toBeChecked();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it("se cierra con 'Listo' y al tocar afuera", async () => {
+    const { user, button } = await openSelector();
+
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(button);
+    await user.click(document.body);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("'Detectar mi ubicación' clears the saved city and re-triggers detection", async () => {

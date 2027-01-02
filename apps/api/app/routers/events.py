@@ -4,7 +4,13 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlmodel import Session
 
-from app.core.deps import get_current_user, get_current_user_optional, get_session, require_admin
+from app.core.deps import (
+    get_city_ids,
+    get_current_user,
+    get_current_user_optional,
+    get_session,
+    require_admin,
+)
 from app.core.expiry import run_expire_overdue_ad_items_task, run_expire_overdue_subscriptions_task
 from app.core.limiter import limiter
 from app.core.storage import InvalidFlyerFileError
@@ -49,7 +55,7 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 def get_events(
     request: Request,
     background_tasks: BackgroundTasks,
-    city_id: UUID | None = Query(default=None),
+    city_ids: list[UUID] | None = Depends(get_city_ids),
     category: list[str] | None = Query(default=None),
     moment: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
@@ -67,7 +73,7 @@ def get_events(
     background_tasks.add_task(run_expire_overdue_ad_items_task)
     return list_public_events(
         session,
-        city_id=city_id,
+        city_ids=city_ids,
         categories=category,
         moment=moment,
         date_from=date_from,

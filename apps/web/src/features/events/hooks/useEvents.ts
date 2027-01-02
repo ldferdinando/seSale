@@ -30,7 +30,9 @@ export function useEvents(filters: EventFiltersState, options: UseEventsOptions 
     // nuevo, en vez de volver al skeleton. Cambios de otros filtros no.
     placeholderData: (previousData, previousQuery) => {
       const previousFilters = previousQuery?.queryKey[1] as EventFiltersState | undefined;
-      return previousFilters && previousFilters.cityId !== filters.cityId ? previousData : undefined;
+      return previousFilters && String(previousFilters.cityIds) !== String(filters.cityIds)
+        ? previousData
+        : undefined;
     },
   });
 }

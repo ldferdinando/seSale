@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlmodel import Session, create_engine
 
@@ -123,3 +123,36 @@ def get_client_ip(request: Request) -> str | None:
             return _UNTRUSTED_FORWARDED_FOR_SENTINEL
         return forwarded_for.split(",")[0].strip()
     return request.client.host if request.client else None
+
+
+# Tope de ciudades por pedido: hay ~10, así que 50 sobra y corta listas armadas
+# a mano.
+MAX_CITY_IDS = 50
+
+
+def get_city_ids(
+    city_id: UUID | None = Query(default=None),
+    city_ids: list[str] | None = Query(default=None),
+) -> list[UUID] | None:
+    """Filtro de ciudad de los endpoints públicos.
+
+    Acepta `city_ids` repetido o separado por comas y el `city_id` de una sola
+    ciudad que siguen mandando las pestañas y PWA viejas (si llegan los dos, se
+    suman). `None` = no se pidió filtrar ("Todas"). Que las ciudades existan y
+    estén activas lo resuelve `resolve_public_city_ids`.
+    """
+    tokens = [token.strip() for value in city_ids or [] for token in value.split(",") if token.strip()]
+    if len(tokens) > MAX_CITY_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Demasiadas ciudades (máximo {MAX_CITY_IDS})",
+        )
+    try:
+        parsed = [UUID(token) for token in tokens]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Id de ciudad inválido"
+        ) from exc
+    if city_id is not None:
+        parsed.append(city_id)
+    return list(dict.fromkeys(parsed)) or None

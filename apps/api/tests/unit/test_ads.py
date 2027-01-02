@@ -112,9 +112,9 @@ async def test_get_ads_orders_items_by_display_order(
     assert alt_texts == ["a", "b", "c"]
 
 
-async def test_get_ads_without_city_id_returns_422(client: AsyncClient):
+async def test_get_ads_without_city_means_all_cities(client: AsyncClient):
     response = await client.get("/api/ads", params={"section": "eventos"})
-    assert response.status_code == 422
+    assert response.status_code == 200
 
 
 async def test_get_ads_without_section_returns_422(client: AsyncClient, city: City):

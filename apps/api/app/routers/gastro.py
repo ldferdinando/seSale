@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.core.deps import get_client_ip, get_session
+from app.core.deps import get_city_ids, get_client_ip, get_session
 from app.core.email import send_location_report_email
 from app.core.expiry import run_expire_overdue_gastro_plans_task
 from app.core.limiter import limiter
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/gastro", tags=["gastro"])
 def get_gastro_places(
     request: Request,
     background_tasks: BackgroundTasks,
-    city_id: UUID = Query(...),
+    city_ids: list[UUID] | None = Depends(get_city_ids),
     gastro_type: str | None = Query(default=None),
     search: str | None = Query(default=None),
     has_delivery: bool | None = Query(default=None),
@@ -30,13 +30,13 @@ def get_gastro_places(
     price_range: str | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> list[LocationGastroRead]:
-    """Público. Lugares gastronómicos de una ciudad (is_gastro, is_active,
-    is_public). Mismo patrón lazy de vencimiento que GET /api/events —
+    """Público. Lugares gastronómicos de las ciudades pedidas (is_gastro,
+    is_active, is_public). Mismo patrón lazy de vencimiento que GET /api/events —
     ver app/core/expiry.py."""
     background_tasks.add_task(run_expire_overdue_gastro_plans_task)
     return list_public_gastro_places(
         session,
-        city_id=city_id,
+        city_ids=city_ids,
         gastro_type=gastro_type,
         search=search,
         has_delivery=has_delivery,

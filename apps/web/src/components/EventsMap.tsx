@@ -53,13 +53,14 @@ function formatEventDateTimeShort(date: string, time: string): string {
   return format(toZonedTime(new Date(iso), ARGENTINA_TZ), "dd/MM HH:mm", { timeZone: ARGENTINA_TZ });
 }
 
-function buildPopupHtml(event: Event): string {
+function buildPopupHtml(event: Event, cityName?: string): string {
   const dateTime = formatEventDateTimeShort(event.date, event.time);
+  const place = [eventPlaceLabel(event), cityName].filter(Boolean).join(" · ");
   return `
     <div class="sesale-map-popup">
       <p class="sesale-map-popup-title">${escapeHtml(event.title)}</p>
       <p class="sesale-map-popup-meta">${escapeHtml(dateTime)}</p>
-      <p class="sesale-map-popup-meta">${escapeHtml(eventPlaceLabel(event))}</p>
+      <p class="sesale-map-popup-meta">${escapeHtml(place)}</p>
       <button type="button" class="sesale-map-popup-link" data-event-id="${event.id}">Ver evento</button>
     </div>
   `;
@@ -73,21 +74,30 @@ function escapeHtml(value: string): string {
 
 export interface EventsMapProps {
   events: Event[];
-  activeCity: City;
+  /** Ciudades elegidas (al menos una). */
+  cities: City[];
   onEventClick: (eventId: string) => void;
 }
 
-export function EventsMap({ events, activeCity, onEventClick }: EventsMapProps) {
+/** Centro de General Roca, para ciudades sin coordenadas cargadas. */
+const FALLBACK_CENTER: [number, number] = [-39.0333, -67.5833];
+const FIT_OPTIONS: L.FitBoundsOptions = { padding: [40, 40], maxZoom: 14 };
+
+function cityPoint(city: City): [number, number] | null {
+  return city.latitude != null && city.longitude != null ? [city.latitude, city.longitude] : null;
+}
+
+export function EventsMap({ events, cities, onEventClick }: EventsMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef<L.Marker[]>([]);
   const onEventClickRef = useRef(onEventClick);
   onEventClickRef.current = onEventClick;
 
-  const hasCityCoords = activeCity.latitude != null && activeCity.longitude != null;
-  const cityCenter: [number, number] = hasCityCoords
-    ? [activeCity.latitude as number, activeCity.longitude as number]
-    : [-39.0333, -67.5833];
+  const singleCity = cities.length === 1 ? cities[0] : null;
+  const cityPoints = cities.map(cityPoint).filter((point): point is [number, number] => point !== null);
+  const cityCenter = cityPoints[0] ?? FALLBACK_CENTER;
+  const citiesKey = cities.map((city) => city.id).join(",");
 
   // Montaje del mapa — una sola vez.
   useEffect(() => {
@@ -116,12 +126,12 @@ export function EventsMap({ events, activeCity, onEventClick }: EventsMapProps) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Recentra cuando cambia la ciudad activa.
+  // Con una sola ciudad: se centra en ella cuando cambia.
   useEffect(() => {
-    if (!mapRef.current || !hasCityCoords) return;
+    if (!mapRef.current || !singleCity || cityPoints.length === 0) return;
     mapRef.current.setView(cityCenter, 13);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCity.id]);
+  }, [citiesKey]);
 
   // Redibuja los pines cuando cambia la lista de eventos.
   useEffect(() => {
@@ -139,12 +149,25 @@ export function EventsMap({ events, activeCity, onEventClick }: EventsMapProps) 
       if (latitude == null || longitude == null) continue;
 
       const { color, width, height } = PIN_STYLE[event.plan] ?? PIN_STYLE.gratis;
+      const cityName = singleCity ? undefined : cities.find((city) => city.id === event.city_id)?.name;
       const marker = L.marker([latitude, longitude], { icon: createPinIcon(color, width, height) })
-        .bindPopup(buildPopupHtml(event), { maxWidth: 200, className: "sesale-map-popup-wrapper" })
+        .bindPopup(buildPopupHtml(event, cityName), { maxWidth: 200, className: "sesale-map-popup-wrapper" })
         .addTo(map);
       markersRef.current.push(marker);
     }
-  }, [events]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, citiesKey]);
+
+  // Con varias ciudades: encuadra los pines visibles o, sin ninguno, las
+  // ciudades elegidas. Va después del efecto que los dibuja.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || singleCity) return;
+    const pins = markersRef.current.map((marker) => marker.getLatLng());
+    const points = pins.length > 0 ? pins : cityPoints;
+    if (points.length > 0) map.fitBounds(L.latLngBounds(points), FIT_OPTIONS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, citiesKey]);
 
   async function handleNearMeClick() {
     const coords = await requestUserLocation();

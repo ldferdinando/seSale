@@ -4,7 +4,10 @@ import { fetchGastroPlaces } from "@/features/gastro/services/gastro-api";
 import type { GastroPlace } from "@/features/gastro/types";
 
 interface UseGastroPlacesParams {
-  cityId: string | null;
+  /** Sin especificar = todas las ciudades. */
+  cityIds: string[] | undefined;
+  /** false mientras no se sabe qué ciudades filtrar. */
+  enabled: boolean;
   gastroType?: string | null;
   search?: string;
   hasDelivery?: boolean;
@@ -24,7 +27,8 @@ interface UseGastroPlacesReturn {
  * con ciudad activa.
  */
 export function useGastroPlaces({
-  cityId,
+  cityIds,
+  enabled,
   gastroType,
   search,
   hasDelivery,
@@ -32,23 +36,23 @@ export function useGastroPlaces({
   priceRange,
 }: UseGastroPlacesParams): UseGastroPlacesReturn {
   const { data, isLoading, error } = useQuery({
-    queryKey: ["gastro", cityId, gastroType, search, hasDelivery, hasReservations, priceRange],
+    queryKey: ["gastro", cityIds ?? "all", gastroType, search, hasDelivery, hasReservations, priceRange],
     queryFn: () =>
       fetchGastroPlaces({
-        city_id: cityId as string,
+        city_ids: cityIds,
         gastro_type: gastroType ?? undefined,
         search: search || undefined,
         has_delivery: hasDelivery,
         has_reservations: hasReservations,
         price_range: priceRange ?? undefined,
       }),
-    enabled: !!cityId,
+    enabled,
     staleTime: 2 * 60 * 1000,
   });
 
   return {
     places: data ?? [],
-    isLoading: !!cityId && isLoading,
+    isLoading: enabled && isLoading,
     error: error as Error | null,
   };
 }

@@ -334,6 +334,75 @@ describe("EventForm", () => {
     expect(screen.queryByText("La fecha y hora de fin debe ser posterior al inicio")).not.toBeInTheDocument();
   });
 
+  // Aviso suave: empieza de noche y no tiene hora de fin.
+  const TIME_END_HINT = "¿A qué hora termina? Así lo seguimos mostrando mientras dure.";
+
+  it.each([
+    ["19", false],
+    ["20", true],
+    ["23", true],
+  ])("con inicio %s:00 y sin hora de fin, ¿muestra el aviso? %s", async (hour, shown) => {
+    const user = userEvent.setup();
+    renderWithClient();
+
+    await selectTime(user, "Hora inicio", hour, "00");
+
+    expect(screen.queryByText(TIME_END_HINT) !== null).toBe(shown);
+  });
+
+  it("el aviso desaparece al cargar la hora de fin y no impide continuar sin ella", async () => {
+    const user = userEvent.setup();
+    const onContinue = renderWithClient();
+
+    await fillRequiredFieldsExceptCategory(user);
+    expect(screen.queryByText(TIME_END_HINT)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sin hora de fin" }));
+    expect(screen.getByText(TIME_END_HINT)).toBeInTheDocument();
+    await toggleCategory(user, "Música en vivo");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+
+    await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
+  });
+
+  // Más de 12 h cruzando la medianoche: confirmación.
+  async function submitWithEndTime(hour: string) {
+    const user = userEvent.setup();
+    const onContinue = renderWithClient();
+    await fillRequiredFieldsExceptCategory(user); // 21:00 → 23:00
+    await selectTime(user, "Hora fin", hour, "00");
+    await toggleCategory(user, "Música en vivo");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    return { user, onContinue };
+  }
+
+  it("pide confirmación si el fin al día siguiente da más de 12 horas", async () => {
+    const { user, onContinue } = await submitWithEndTime("18");
+
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("¿El evento dura 21 horas?");
+    expect(onContinue).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Sí, dura 21 horas" }));
+
+    await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("'Corregir la hora' cierra la pregunta sin continuar", async () => {
+    const { user, onContinue } = await submitWithEndTime("18");
+
+    await user.click(await screen.findByRole("button", { name: "Corregir la hora" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it.each(["03", "09"])("no pregunta si cruza la medianoche y dura 12 horas o menos (fin %s:00)", async (hour) => {
+    const { onContinue } = await submitWithEndTime(hour);
+
+    await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
   // Etapa 10b — date_end se completa con la fecha de inicio
 
   it("completa la fecha fin si se elige la hora de inicio ANTES que la fecha de inicio", async () => {

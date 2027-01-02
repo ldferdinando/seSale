@@ -40,10 +40,10 @@ def _make_gastro_location(session: Session, *, city: City, **overrides) -> Locat
 # ── GET /api/gastro (público) ────────────────────────────────────────────
 
 
-async def test_get_gastro_requires_city_id(client: AsyncClient):
+async def test_get_gastro_without_city_means_all_cities(client: AsyncClient):
     response = await client.get("/api/gastro")
 
-    assert response.status_code == 422
+    assert response.status_code == 200
 
 
 async def test_get_gastro_only_returns_gastro_active_public(

@@ -30,9 +30,9 @@ function normalize(value: string): string {
  * muestran placeholder — ver CategoriaDetalleContent.tsx). */
 export function CategoriasContent() {
   const { categories } = useCategoryCatalog();
-  const { activeCity } = useActiveCity();
-  const { counts, isLoading: isLoadingCounts } = useCategoryCounts(activeCity?.id);
-  const wideBanners = useBannerSlots({ cityId: activeCity?.id ?? null, section: "categoria-wide" });
+  const { cityIds, isReady } = useActiveCity();
+  const { counts, isLoading: isLoadingCounts } = useCategoryCounts(cityIds, isReady);
+  const wideBanners = useBannerSlots({ cityIds, enabled: isReady, section: "categoria-wide" });
   const [search, setSearch] = useState("");
 
   const sorted = useMemo(

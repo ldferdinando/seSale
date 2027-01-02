@@ -215,13 +215,24 @@ function CardFooterActions({ reservarUrl, mapUrl }: FooterActionsProps) {
 
 interface GastroPlaceCardProps {
   place: GastroPlace;
+  /** true cuando se listan varias ciudades. */
+  showCity?: boolean;
 }
 
-export function GastroPlaceCard({ place }: GastroPlaceCardProps) {
+export function GastroPlaceCard({ place, showCity = false }: GastroPlaceCardProps) {
   const style = GASTRO_TYPE_STYLES[place.gastro_types[0]] ?? DEFAULT_GASTRO_TYPE_STYLE;
   const Icon = style.icon;
   const mapUrl = buildMapUrl(place);
   const reservarUrl = buildReservarUrl(place);
+
+  const cityChip = showCity && place.city_name && (
+    <span
+      data-testid="gastro-card-city"
+      className="flex-shrink-0 rounded-full bg-surface-5 px-2 py-0.5 text-[11px] font-bold text-ink-2"
+    >
+      {place.city_name}
+    </span>
+  );
 
   const nameRow = (
     <p className="flex min-w-0 items-center gap-1 truncate text-sm font-bold text-foreground">
@@ -237,9 +248,10 @@ export function GastroPlaceCard({ place }: GastroPlaceCardProps) {
   );
 
   const addressLine = (
-    <p className="mt-1 flex items-center gap-1 truncate text-xs text-ink-4">
+    <p className="mt-1 flex items-center gap-1 text-xs text-ink-4">
       <MapPin className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden />
-      {place.address}
+      <span className="truncate">{place.address}</span>
+      {cityChip}
     </p>
   );
 
@@ -305,6 +317,7 @@ export function GastroPlaceCard({ place }: GastroPlaceCardProps) {
                     <MapPin className="h-3 w-3 flex-shrink-0 text-[#ff6fa5]" aria-hidden />
                     <span className="truncate">{place.address}</span>
                   </span>
+                  {cityChip}
                 </p>
                 {(openNow || todayHours) && (
                   <p className="mt-1 flex items-center gap-1 truncate text-xs font-bold text-[#ff6fa5]">
@@ -343,6 +356,7 @@ export function GastroPlaceCard({ place }: GastroPlaceCardProps) {
                 <MapPin className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden />
                 {place.address}
               </span>
+              {cityChip}
               <OpenHoursChip place={place} />
             </div>
 

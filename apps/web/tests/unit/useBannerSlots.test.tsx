@@ -16,7 +16,7 @@ function wrapper({ children }: { children: React.ReactNode }) {
 
 describe("useBannerSlots", () => {
   it("does not fetch when cityId is null", () => {
-    const { result } = renderHook(() => useBannerSlots({ cityId: null, section: "eventos" }), { wrapper });
+    const { result } = renderHook(() => useBannerSlots({ cityIds: undefined, enabled: false, section: "eventos" }), { wrapper });
 
     expect(result.current.slots).toEqual([]);
     expect(result.current.isLoading).toBe(false);
@@ -32,7 +32,7 @@ describe("useBannerSlots", () => {
       }),
     );
 
-    const { result } = renderHook(() => useBannerSlots({ cityId: "city-1", section: "eventos" }), { wrapper });
+    const { result } = renderHook(() => useBannerSlots({ cityIds: ["city-1"], enabled: true, section: "eventos" }), { wrapper });
 
     await waitFor(() => expect(result.current.slots).toHaveLength(1));
     expect(result.current.slots[0].id).toBe("s1");
@@ -49,7 +49,7 @@ describe("useBannerSlots", () => {
     );
 
     const { result } = renderHook(
-      () => useBannerSlots({ cityId: "city-1", section: "categoria-wide", category_key: "musica" }),
+      () => useBannerSlots({ cityIds: ["city-1"], enabled: true, section: "categoria-wide", category_key: "musica" }),
       { wrapper },
     );
 
@@ -66,7 +66,7 @@ describe("useBannerSlots", () => {
       }),
     );
 
-    const { result } = renderHook(() => useBannerSlots({ cityId: "city-1", section: "categoria-wide" }), { wrapper });
+    const { result } = renderHook(() => useBannerSlots({ cityIds: ["city-1"], enabled: true, section: "categoria-wide" }), { wrapper });
 
     await waitFor(() => expect(result.current.slots).toHaveLength(1));
   });

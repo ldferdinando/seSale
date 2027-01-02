@@ -26,7 +26,19 @@ function renderWithFixedCity(children: React.ReactElement) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ActiveCityContext.Provider
-        value={{ activeCity: FIXED_CITY, isLocating: false, setActiveCity: () => {}, resetToDetected: () => {} }}
+        value={{
+          activeCity: FIXED_CITY,
+          selectedCities: [FIXED_CITY],
+          cityIds: [FIXED_CITY.id],
+          isAll: false,
+          isReady: true,
+          cityNames: undefined,
+          urlValue: null,
+          isLocating: false,
+          toggleCity: () => {},
+          selectAll: () => {},
+          resetToDetected: () => {},
+        }}
       >
         {children}
       </ActiveCityContext.Provider>

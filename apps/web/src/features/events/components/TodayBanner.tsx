@@ -8,6 +8,7 @@ import { useEvents } from "@/features/events/hooks/useEvents";
 import { isNightTime } from "@/features/events/lib/eventTiming";
 import { useActiveCity } from "@/hooks/useActiveCity";
 import { useNow } from "@/hooks/useNow";
+import { citiesPhrase } from "@/lib/city-selection";
 
 interface TodayBannerProps {
   onClick: () => void;
@@ -22,14 +23,14 @@ export function TodayBanner({ onClick }: TodayBannerProps) {
   const now = useNow();
   const today = format(now, "yyyy-MM-dd");
   const isNight = isNightTime(now);
-  const { activeCity } = useActiveCity();
+  const { cityIds, isReady, isAll, selectedCities } = useActiveCity();
 
   const { data } = useEvents(
     {
-      cityId: activeCity?.id,
+      cityIds,
       ...(isNight ? { now: true } : { dateFrom: today, dateTo: today }),
     },
-    { enabled: activeCity !== null },
+    { enabled: isReady },
   );
   const count = data?.length ?? 0;
 
@@ -45,7 +46,11 @@ export function TodayBanner({ onClick }: TodayBannerProps) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-white">{isNight ? "Ahora" : "¿Qué hay hoy?"}</p>
         <p className="mt-0.5 truncate text-xs text-white/60">{format(now, "EEEE d 'de' MMMM", { locale: es })}</p>
-        {activeCity && <p className="mt-0.5 truncate text-xs text-white/60">{activeCity.name}</p>}
+        {isReady && (
+          <p className="mt-0.5 line-clamp-2 text-xs text-white/60 first-letter:uppercase">
+            {citiesPhrase(selectedCities, isAll)}
+          </p>
+        )}
       </div>
       <span className="flex-shrink-0 whitespace-nowrap rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white">
         {count === 1 ? "1 plan" : `${count} planes`}

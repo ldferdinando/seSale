@@ -10,6 +10,7 @@ from app.models.event import Event, EventStatus
 from app.models.event_category_catalog import EventCategoryCatalog
 from app.schemas.category_catalog import CategoryCreate, CategoryUpdate
 from app.services.ad_service import ensure_category_ad_slots
+from app.services.city_filter import resolve_public_city_ids
 from app.services.city_service import list_active_cities
 
 
@@ -86,17 +87,17 @@ def _count_future_active_events_for_category(session: Session, key: str) -> int:
     return session.exec(query).one()
 
 
-def count_future_events_by_category(session: Session, city_id: UUID) -> dict[str, int]:
+def count_future_events_by_category(session: Session, city_ids: list[UUID] | None = None) -> dict[str, int]:
     """Cantidad de eventos aprobados, activos y todavía no terminados (mismo
-    criterio que el listado público) por categoría activa, para la ciudad
-    dada. Devuelve una entrada por cada categoría activa (``0`` incluido).
+    criterio que el listado público) por categoría activa, sumando las
+    ciudades pedidas (`None` = todas las activas). Devuelve una entrada por cada categoría activa (``0`` incluido).
     Usado por la grilla de ``/categorias`` (Etapa 13a)."""
     now = argentina_now()
     rows = session.exec(
         select(EventCategory.category, Event.date, Event.time, Event.date_end, Event.time_end)
         .join(Event, EventCategory.event_id == Event.id)
         .where(
-            Event.city_id == city_id,
+            Event.city_id.in_(resolve_public_city_ids(session, city_ids)),
             func.coalesce(Event.date_end, Event.date) >= now.date() - timedelta(days=1),
             Event.status == EventStatus.approved,
             Event.is_active == True,  # noqa: E712

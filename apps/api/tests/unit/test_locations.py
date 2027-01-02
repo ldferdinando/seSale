@@ -14,10 +14,10 @@ async def _make_location(session: Session, *, city: City, **overrides) -> Locati
     return location
 
 
-async def test_get_locations_requires_city_id(client: AsyncClient):
+async def test_get_locations_without_city_means_all_cities(client: AsyncClient):
     response = await client.get("/api/locations")
 
-    assert response.status_code == 422
+    assert response.status_code == 200
 
 
 async def test_get_locations_only_returns_public_locations(client: AsyncClient, session: Session, city: City):

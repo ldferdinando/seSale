@@ -5,15 +5,15 @@ import { fetchCategoryCounts } from "@/features/events/services/categories-api";
 const FIVE_MINUTES = 5 * 60 * 1000;
 
 /**
- * Etapa 13a — conteo de eventos por categoría para la ciudad activa, usado por
- * la grilla de `/categorias`. `counts` es `{}` mientras la query está en vuelo
- * o si `cityId` todavía no está disponible (ciudad detectándose).
+ * Etapa 13a — conteo de eventos por categoría para las ciudades elegidas
+ * (`undefined` = todas), usado por la grilla de `/categorias`. `counts` es `{}`
+ * mientras la query está en vuelo o con `enabled: false` (ciudad detectándose).
  */
-export function useCategoryCounts(cityId: string | undefined) {
+export function useCategoryCounts(cityIds: string[] | undefined, enabled: boolean) {
   const query = useQuery({
-    queryKey: ["category-counts", cityId],
-    queryFn: () => fetchCategoryCounts(cityId as string),
-    enabled: !!cityId,
+    queryKey: ["category-counts", cityIds ?? "all"],
+    queryFn: () => fetchCategoryCounts(cityIds),
+    enabled,
     staleTime: FIVE_MINUTES,
   });
 

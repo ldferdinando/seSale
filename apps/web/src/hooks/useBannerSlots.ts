@@ -4,13 +4,15 @@ import { fetchAdSlots } from "@/features/ads/services/ads-api";
 import type { AdSection, AdSlot } from "@/features/ads/types";
 
 interface UseBannerSlotsParams {
-  cityId: string | null;
+  /** Sin especificar = todas las ciudades. */
+  cityIds: string[] | undefined;
   section: AdSection;
   /** Solo importa para section="categoria-wide"/"categoria-grid" — Etapa
    * 13b. Sin especificar (o null): banners generales (category_key=NULL).
    * Con un key: banners específicos de esa categoría. */
   category_key?: string | null;
-  enabled?: boolean;
+  /** false mientras no se sabe qué ciudades filtrar. */
+  enabled: boolean;
 }
 
 interface UseBannerSlotsReturn {
@@ -25,15 +27,15 @@ interface UseBannerSlotsReturn {
  * ahí el staleTime largo.
  */
 export function useBannerSlots({
-  cityId,
+  cityIds,
   section,
   category_key,
   enabled,
 }: UseBannerSlotsParams): UseBannerSlotsReturn {
   const { data, isLoading, error } = useQuery({
-    queryKey: ["banners", cityId, section, category_key ?? null],
-    queryFn: () => fetchAdSlots(cityId as string, section, category_key),
-    enabled: enabled !== false && !!cityId,
+    queryKey: ["banners", cityIds ?? "all", section, category_key ?? null],
+    queryFn: () => fetchAdSlots(cityIds, section, category_key),
+    enabled,
     staleTime: 5 * 60 * 1000,
     // Cambio de ciudad: se mantienen los banners anteriores hasta tener los nuevos (sin flash de skeleton).
     placeholderData: keepPreviousData,
@@ -41,7 +43,7 @@ export function useBannerSlots({
 
   return {
     slots: data ?? [],
-    isLoading: enabled !== false && !!cityId && isLoading,
+    isLoading: enabled && isLoading,
     error: error as Error | null,
   };
 }
